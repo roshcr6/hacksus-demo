@@ -2,6 +2,9 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { RFP_QUESTIONS, type PipelineProgress, type PipelineResult, type RfpInput } from "@/lib/rfp/config";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { db } from "@/services/firebase";
+import { useAuth } from "@/contexts/AuthContext";
 
 type FlowState = "idle" | "generating" | "review";
 
@@ -11,13 +14,11 @@ interface ChatMessage {
 }
 
 interface RfpChatbotProps {
-  onSave?: (data: {
-    result: Omit<PipelineResult, "pdfBase64">;
-    pdfBase64: string;
-  }) => Promise<void>;
+  onSaved?: () => void;
 }
 
-export default function RfpChatbot({ onSave }: RfpChatbotProps = {}) {
+export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
+  const { user, profile } = useAuth();
   const [flowState, setFlowState] = useState<FlowState>("idle");
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -203,6 +204,38 @@ export default function RfpChatbot({ onSave }: RfpChatbotProps = {}) {
     URL.revokeObjectURL(url);
   };
 
+  const saveToMyContracts = async () => {
+    if (!result || !user || saving || saved) return;
+    setSaving(true);
+    try {
+      await addDoc(collection(db, "contracts"), {
+        title: result.metadata.project_title,
+        description: Object.values(result.sections).find(Boolean)?.slice(0, 300) || result.metadata.project_title,
+        budget: answers.budget_framework || "TBD",
+        deadline: answers.implementation_timeline || "TBD",
+        status: "draft",
+        industry: result.metadata.category,
+        posted_by: user.uid,
+        posted_by_name: profile?.company_name || user.displayName || user.email || "Unknown",
+        poster_verified: profile?.verified || false,
+        rfp_sections: result.sections,
+        rfp_section_labels: result.sectionLabels,
+        rfp_metadata: result.metadata,
+        rfp_qa: result.qa,
+        rfp_template: result.template,
+        rfp_pdf_base64: pdfBase64 || "",
+        created_at: serverTimestamp(),
+      });
+      setSaved(true);
+      setMessages((prev) => [...prev, { role: "bot", text: "RFP saved to My Contracts! Go to the **My Contracts** tab to approve and publish it." }]);
+      onSaved?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setMessages((prev) => [...prev, { role: "bot", text: `Failed to save: ${msg}` }]);
+    }
+    setSaving(false);
+  };
+
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
   const allQuestionsAnswered = currentQ >= RFP_QUESTIONS.length;
@@ -323,27 +356,20 @@ export default function RfpChatbot({ onSave }: RfpChatbotProps = {}) {
                 <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5v-2z"/></svg>
                 Download Markdown
               </button>
-              {onSave && pdfBase64 && (
+              {user && (
                 <button
-                  className="btn-primary"
+                  className={saved ? "btn-outline" : "btn-primary"}
+                  onClick={saveToMyContracts}
                   disabled={saving || saved}
-                  onClick={async () => {
-                    if (!result || !pdfBase64) return;
-                    setSaving(true);
-                    try {
-                      await onSave({ result, pdfBase64 });
-                      setSaved(true);
-                      setMessages((prev) => [...prev, { role: "bot", text: "RFP saved to **My Contracts**! Go to Contracts → My Contracts to approve or manage it." }]);
-                    } catch {
-                      setMessages((prev) => [...prev, { role: "bot", text: "Failed to save RFP. Please try again." }]);
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
                   style={{ gap: 6 }}
                 >
-                  <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
-                  {saving ? "Saving..." : saved ? "Saved ✓" : "Save to My Contracts"}
+                  {saving ? (
+                    <><div style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTop: "2px solid white", borderRadius: "50%", animation: "spin 1s linear infinite" }} />Saving...</>
+                  ) : saved ? (
+                    <><svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>Saved to My Contracts</>
+                  ) : (
+                    <><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>Save to My Contracts</>
+                  )}
                 </button>
               )}
               <button

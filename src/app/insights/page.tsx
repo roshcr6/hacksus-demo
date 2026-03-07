@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { collection, query, where, onSnapshot, updateDoc, doc, Timestamp } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { collection, query, where, onSnapshot, updateDoc, doc, deleteDoc, addDoc, getDocs, getDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { runFullPipeline, ProposalAnalysis, JudgeResult, FullPipelineResult } from "@/services/aiService";
 import RfpChatbot from "@/components/RfpChatbot";
 import { generateProposalPDF } from "@/services/pdfGenerator";
-import { saveRfpDraft } from "@/services/rfpContracts";
 import Link from "next/link";
 
 function normalizeDoc(data: any): any {
@@ -36,26 +35,8 @@ export default function PostContractPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<string>("");
   const [loadingResponses, setLoadingResponses] = useState(true);
-
-  // Save generated RFP as draft
-  const handleSaveRfp = useCallback(async (data: {
-    result: { sections: Record<string, string>; sectionLabels: Record<string, string>; metadata: { organization_name: string; project_title: string; category: string; date: string }; qa: { overallScore: number }; template: string };
-    pdfBase64: string;
-  }) => {
-    if (!user) throw new Error("You must be logged in to save");
-    await saveRfpDraft({
-      userId: user.uid,
-      userName: profile?.company_name || "Unknown",
-      projectTitle: data.result.metadata.project_title,
-      organizationName: data.result.metadata.organization_name,
-      category: data.result.metadata.category,
-      template: data.result.template,
-      qaScore: data.result.qa.overallScore,
-      sections: data.result.sections,
-      sectionLabels: data.result.sectionLabels,
-      pdfBase64: data.pdfBase64,
-    });
-  }, [user, profile]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   // Fetch user's contracts
   useEffect(() => {
@@ -137,6 +118,79 @@ export default function PostContractPage() {
     setAnalyzing(false);
   };
 
+  const acceptProposal = async (proposalId: string) => {
+    if (!selectedContract || !user || acceptingId) return;
+    const confirmed = window.confirm("Accept this proposal? All other proposals will be rejected.");
+    if (!confirmed) return;
+    setAcceptingId(proposalId);
+    try {
+      const contract = myContracts.find((c) => c.contract_id === selectedContract);
+      const acceptedProposal = allProposals.find((p: any) => p.proposal_id === proposalId);
+      if (!contract || !acceptedProposal) throw new Error("Contract or proposal not found");
+      const ownerName = profile?.company_name || user.displayName || user.email || "Contract Owner";
+
+      // 1. Mark accepted proposal
+      await updateDoc(doc(db, "proposals", proposalId), { status: "accepted", accepted_at: Timestamp.now() });
+
+      // 2. Reject all other proposals + send rejection messages/notifications
+      const otherProposals = allProposals.filter((p: any) => p.proposal_id !== proposalId);
+      for (const p of otherProposals) {
+        await updateDoc(doc(db, "proposals", p.proposal_id), { status: "rejected", rejected_at: Timestamp.now() });
+        await addDoc(collection(db, "messages"), {
+          sender_id: user.uid, receiver_id: p.vendor_id,
+          text: `Thank you for your proposal for "${contract.title}". After careful review, we have decided to go with another vendor. We appreciate your effort and hope to collaborate in the future.`,
+          timestamp: Timestamp.now(),
+        });
+        await addDoc(collection(db, "notifications"), {
+          user_id: p.vendor_id, type: "proposal_rejected",
+          message: `Your proposal for "${contract.title}" was not selected.`,
+          read: false, timestamp: Timestamp.now(),
+        });
+      }
+
+      // 3. Close the contract
+      await updateDoc(doc(db, "contracts", selectedContract), { status: "closed" });
+
+      // 4. Send acceptance message + notification to winner
+      await addDoc(collection(db, "messages"), {
+        sender_id: user.uid, receiver_id: acceptedProposal.vendor_id,
+        text: `Congratulations! Your proposal for "${contract.title}" has been accepted by ${ownerName}. We look forward to working with you. Please reach out to discuss next steps.`,
+        timestamp: Timestamp.now(),
+      });
+      await addDoc(collection(db, "notifications"), {
+        user_id: acceptedProposal.vendor_id, type: "proposal_accepted",
+        message: `Your proposal for "${contract.title}" has been accepted!`,
+        read: false, timestamp: Timestamp.now(),
+      });
+
+      // 5. Send email via API
+      const vendorSnap = await getDoc(doc(db, "users", acceptedProposal.vendor_id));
+      const vendorEmail = vendorSnap.data()?.email;
+      let emailSent = false;
+      if (vendorEmail) {
+        try {
+          const res = await fetch("/api/proposals/accept", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vendorEmail, vendorName: acceptedProposal.vendor_name,
+              contractTitle: contract.title, acceptedByName: ownerName,
+              price: acceptedProposal.price, timeline: acceptedProposal.timeline,
+            }),
+          });
+          const data = await res.json();
+          emailSent = data.emailSent;
+        } catch { /* email is best-effort */ }
+      }
+
+      alert(`Proposal by ${acceptedProposal.vendor_name} accepted! ${otherProposals.length} other proposal(s) rejected.${emailSent ? " Email sent." : ""}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(`Error: ${msg}`);
+    }
+    setAcceptingId(null);
+  };
+
   if (!user) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
@@ -187,7 +241,7 @@ export default function PostContractPage() {
 
       {/* ─── TAB 1: Generate RFP ─── */}
       {mainTab === "generate" && (
-        <RfpChatbot onSave={user ? handleSaveRfp : undefined} />
+        <RfpChatbot onSaved={() => setMainTab("blank")} />
       )}
 
       {/* ─── TAB 2: My Contracts (blank/overview) ─── */}
@@ -208,15 +262,49 @@ export default function PostContractPage() {
             ) : (
               <div className="space-y-3">
                 {myContracts.map((c) => (
-                  <Link key={c.contract_id} href={`/contracts/${c.contract_id}`} className="flex items-center justify-between p-4 border border-[var(--divider)] rounded-xl hover:bg-[var(--surface)] transition-all group">
-                    <div className="min-w-0 flex-1">
+                  <div key={c.contract_id} className="flex items-center justify-between p-4 border border-[var(--divider)] rounded-xl hover:bg-[var(--surface)] transition-all group">
+                    <Link href={`/contracts/${c.contract_id}`} className="min-w-0 flex-1">
                       <p className="font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors truncate">{c.title}</p>
                       <p className="text-xs text-[var(--muted)] mt-0.5">{c.industry || "General"} · Budget: ${c.budget || "N/A"} · {c.created_at}</p>
+                    </Link>
+                    <div className="flex items-center gap-2 ml-3 shrink-0">
+                      <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
+                        c.status === "open" ? "badge-open" : c.status === "draft" ? "bg-amber-100 text-amber-700" : "badge-closed"
+                      }`}>
+                        {c.status}
+                      </span>
+                      {c.status === "draft" && (
+                        <button
+                          onClick={async () => {
+                            await updateDoc(doc(db, "contracts", c.contract_id), { status: "open" });
+                          }}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition-colors"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
+                          Approve
+                        </button>
+                      )}
+                      <button
+                        onClick={async () => {
+                          if (deletingId === c.contract_id) return;
+                          const confirmed = window.confirm(`Delete "${c.title}"? This cannot be undone.`);
+                          if (!confirmed) return;
+                          setDeletingId(c.contract_id);
+                          try {
+                            await deleteDoc(doc(db, "contracts", c.contract_id));
+                          } catch (err) {
+                            console.error("Delete failed:", err);
+                          }
+                          setDeletingId(null);
+                        }}
+                        disabled={deletingId === c.contract_id}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-red-100 text-red-600 hover:bg-red-200 transition-colors disabled:opacity-50"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        {deletingId === c.contract_id ? "Deleting..." : "Delete"}
+                      </button>
                     </div>
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ml-3 shrink-0 ${c.status === "open" ? "badge-open" : "badge-closed"}`}>
-                      {c.status}
-                    </span>
-                  </Link>
+                  </div>
                 ))}
               </div>
             )}
@@ -365,8 +453,29 @@ export default function PostContractPage() {
                     const analysis = analyses[p.proposal_id];
                     const score = analysis?.overall_score ?? p.ai_score;
                     const risk = analysis?.risk_flags?.length ? "High" : p.risk_level || "Pending";
+                    const isAccepted = p.status === "accepted";
+                    const isRejected = p.status === "rejected";
+                    const hasDecision = allProposals.some((pr: any) => pr.status === "accepted" || pr.status === "rejected");
                     return (
-                      <div key={p.proposal_id} className={`border border-[var(--divider)] rounded-xl p-5 ${idx === 0 && score ? "ring-2 ring-emerald-200" : ""}`}>
+                      <div key={p.proposal_id} className={`border rounded-xl p-5 ${
+                        isAccepted ? "border-emerald-300 bg-emerald-50/30 ring-2 ring-emerald-200" :
+                        isRejected ? "border-red-200 bg-red-50/20 opacity-70" :
+                        idx === 0 && score ? "border-[var(--divider)] ring-2 ring-emerald-200" :
+                        "border-[var(--divider)]"
+                      }`}>
+                        {/* Status banner */}
+                        {isAccepted && (
+                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-emerald-200">
+                            <svg className="w-5 h-5 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+                            <span className="text-sm font-semibold text-emerald-700">Accepted</span>
+                          </div>
+                        )}
+                        {isRejected && (
+                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-red-200">
+                            <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd"/></svg>
+                            <span className="text-sm font-semibold text-red-600">Rejected</span>
+                          </div>
+                        )}
                         <div className="flex justify-between items-start mb-2">
                           <div>
                             <p className="font-semibold text-[var(--foreground)]">{p.vendor_name}</p>
@@ -480,6 +589,23 @@ export default function PostContractPage() {
                                 <ul className="text-xs text-red-500 list-disc list-inside">{analysis.risk_flags.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
                               </div>
                             )}
+                          </div>
+                        )}
+
+                        {/* Accept / Status buttons */}
+                        {!isAccepted && !isRejected && !hasDecision && (
+                          <div className="mt-4 pt-3 border-t border-[var(--divider)] flex justify-end">
+                            <button
+                              onClick={() => acceptProposal(p.proposal_id)}
+                              disabled={!!acceptingId}
+                              className="inline-flex items-center gap-2 bg-emerald-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-sm"
+                            >
+                              {acceptingId === p.proposal_id ? (
+                                <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Accepting...</>
+                              ) : (
+                                <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>Accept Proposal</>
+                              )}
+                            </button>
                           </div>
                         )}
                       </div>

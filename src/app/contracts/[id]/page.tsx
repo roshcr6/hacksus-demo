@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { doc, getDoc, collection, query, where, onSnapshot, updateDoc, Timestamp } from "firebase/firestore";
+import { doc, getDoc, collection, query, where, onSnapshot, updateDoc, addDoc, getDocs, Timestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useParams } from "next/navigation";
@@ -22,10 +22,33 @@ function normalizeDoc(data: any): any {
   return result;
 }
 
+/** Short display value for budget/deadline cards */
+function shortValue(raw: string | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  const s = raw.trim();
+  if (s.length <= 60) return s;
+  const dot = s.indexOf(".");
+  if (dot > 0 && dot <= 80) return s.slice(0, dot + 1);
+  return s.slice(0, 57) + "...";
+}
+
+function downloadPdfFromBase64(base64: string, filename: string) {
+  const byteChars = atob(base64);
+  const bytes = new Uint8Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) bytes[i] = byteChars.charCodeAt(i);
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 export default function ContractDetailPage() {
   const params = useParams();
   const contractId = params.id as string;
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [contract, setContract] = useState<any>(null);
   const [proposals, setProposals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,6 +61,7 @@ export default function ContractDetailPage() {
   const [judgeResult, setJudgeResult] = useState<JudgeResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<string>("");
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchContract = async () => {
@@ -117,6 +141,78 @@ export default function ContractDetailPage() {
     setAnalyzing(false);
   };
 
+  const acceptProposal = async (proposalId: string) => {
+    if (!contract || !user || acceptingId) return;
+    const confirmed = window.confirm("Accept this proposal? All other proposals will be rejected.");
+    if (!confirmed) return;
+    setAcceptingId(proposalId);
+    try {
+      const acceptedProposal = proposals.find((p: any) => p.proposal_id === proposalId);
+      if (!acceptedProposal) throw new Error("Proposal not found");
+      const ownerName = profile?.company_name || user.displayName || user.email || "Contract Owner";
+
+      // 1. Mark accepted proposal
+      await updateDoc(doc(db, "proposals", proposalId), { status: "accepted", accepted_at: Timestamp.now() });
+
+      // 2. Reject all other proposals + send rejection messages/notifications
+      const otherProposals = proposals.filter((p: any) => p.proposal_id !== proposalId);
+      for (const p of otherProposals) {
+        await updateDoc(doc(db, "proposals", p.proposal_id), { status: "rejected", rejected_at: Timestamp.now() });
+        await addDoc(collection(db, "messages"), {
+          sender_id: user.uid, receiver_id: p.vendor_id,
+          text: `Thank you for your proposal for "${contract.title}". After careful review, we have decided to go with another vendor. We appreciate your effort and hope to collaborate in the future.`,
+          timestamp: Timestamp.now(),
+        });
+        await addDoc(collection(db, "notifications"), {
+          user_id: p.vendor_id, type: "proposal_rejected",
+          message: `Your proposal for "${contract.title}" was not selected.`,
+          read: false, timestamp: Timestamp.now(),
+        });
+      }
+
+      // 3. Close the contract
+      await updateDoc(doc(db, "contracts", contractId), { status: "closed" });
+
+      // 4. Send acceptance message + notification to winner
+      await addDoc(collection(db, "messages"), {
+        sender_id: user.uid, receiver_id: acceptedProposal.vendor_id,
+        text: `Congratulations! Your proposal for "${contract.title}" has been accepted by ${ownerName}. We look forward to working with you. Please reach out to discuss next steps.`,
+        timestamp: Timestamp.now(),
+      });
+      await addDoc(collection(db, "notifications"), {
+        user_id: acceptedProposal.vendor_id, type: "proposal_accepted",
+        message: `Your proposal for "${contract.title}" has been accepted!`,
+        read: false, timestamp: Timestamp.now(),
+      });
+
+      // 5. Send email via API
+      const vendorSnap = await getDoc(doc(db, "users", acceptedProposal.vendor_id));
+      const vendorEmail = vendorSnap.data()?.email;
+      let emailSent = false;
+      if (vendorEmail) {
+        try {
+          const res = await fetch("/api/proposals/accept", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vendorEmail, vendorName: acceptedProposal.vendor_name,
+              contractTitle: contract.title, acceptedByName: ownerName,
+              price: acceptedProposal.price, timeline: acceptedProposal.timeline,
+            }),
+          });
+          const data = await res.json();
+          emailSent = data.emailSent;
+        } catch { /* email is best-effort */ }
+      }
+
+      alert(`Proposal by ${acceptedProposal.vendor_name} accepted! ${otherProposals.length} other proposal(s) rejected.${emailSent ? " Email sent." : ""}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(`Error: ${msg}`);
+    }
+    setAcceptingId(null);
+  };
+
   if (loading) return <div className="flex justify-center py-20 text-[var(--muted)]"><div className="w-8 h-8 border-3 border-[var(--primary)] border-t-transparent rounded-full animate-spin" /></div>;
   if (!contract) return <div className="flex justify-center py-20 text-[var(--muted)]">Contract not found.</div>;
 
@@ -158,11 +254,37 @@ export default function ContractDetailPage() {
 
         {/* Key details */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mb-5">
-          <div className="bg-[var(--surface)] rounded-xl p-3.5"><p className="text-[var(--muted)] text-xs">Budget</p><p className="font-semibold text-[var(--foreground)]">${contract.budget}</p></div>
-          <div className="bg-[var(--surface)] rounded-xl p-3.5"><p className="text-[var(--muted)] text-xs">Deadline</p><p className="font-semibold text-[var(--foreground)]">{contract.deadline}</p></div>
+          <div className="bg-[var(--surface)] rounded-xl p-3.5"><p className="text-[var(--muted)] text-xs">Budget</p><p className="font-semibold text-[var(--foreground)]" title={contract.budget}>{shortValue(contract.budget, "TBD")}</p></div>
+          <div className="bg-[var(--surface)] rounded-xl p-3.5"><p className="text-[var(--muted)] text-xs">Deadline</p><p className="font-semibold text-[var(--foreground)]" title={contract.deadline}>{shortValue(contract.deadline, "TBD")}</p></div>
           <div className="bg-[var(--surface)] rounded-xl p-3.5"><p className="text-[var(--muted)] text-xs">Industry</p><p className="font-semibold text-[var(--foreground)]">{contract.industry || "N/A"}</p></div>
           <div className="bg-[var(--surface)] rounded-xl p-3.5"><p className="text-[var(--muted)] text-xs">Proposals</p><p className="font-semibold text-[var(--foreground)]">{proposals.length}</p></div>
         </div>
+
+        {/* Full budget & deadline text (expandable if truncated) */}
+        {(contract.budget?.length > 60 || contract.deadline?.length > 60) && (
+          <details className="mb-4 group">
+            <summary className="text-xs text-[var(--primary)] cursor-pointer font-medium">View full budget &amp; timeline details</summary>
+            <div className="mt-2 space-y-2 text-sm text-[var(--muted)] bg-[var(--surface)] rounded-lg p-4 border border-[var(--divider)]">
+              {contract.budget?.length > 60 && (
+                <div><p className="text-xs font-semibold text-[var(--foreground)] mb-0.5">Budget</p><p className="leading-relaxed">{contract.budget}</p></div>
+              )}
+              {contract.deadline?.length > 60 && (
+                <div><p className="text-xs font-semibold text-[var(--foreground)] mb-0.5">Timeline</p><p className="leading-relaxed">{contract.deadline}</p></div>
+              )}
+            </div>
+          </details>
+        )}
+
+        {/* Download RFP PDF */}
+        {contract.rfp_pdf_base64 && (
+          <button
+            onClick={() => downloadPdfFromBase64(contract.rfp_pdf_base64, `${contract.title || "RFP"}.pdf`)}
+            className="inline-flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm mb-4"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Download RFP PDF
+          </button>
+        )}
 
         {contract.required_certifications && (
           <p className="text-xs text-[var(--muted)] mb-4">Required Certifications: <span className="font-medium text-[var(--foreground)]">{contract.required_certifications}</span></p>
@@ -200,6 +322,35 @@ export default function ContractDetailPage() {
             ) : (
               contract.rfp_document
             )}
+          </div>
+        </div>
+      )}
+
+      {/* RFP Sections (generated via pipeline) */}
+      {contract.rfp_sections && Object.keys(contract.rfp_sections).length > 0 && (
+        <div className="card mb-4">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 bg-violet-50 rounded-xl flex items-center justify-center">
+              <svg className="w-5 h-5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-[var(--foreground)]">RFP Sections</h2>
+              <p className="text-xs text-[var(--muted)]">{Object.keys(contract.rfp_sections).length} sections generated</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {Object.entries(contract.rfp_sections).map(([key, content]: [string, any]) => {
+              const label = contract.rfp_section_labels?.[key] || key.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
+              return (
+                <details key={key} className="group border border-[var(--divider)] rounded-lg overflow-hidden">
+                  <summary className="px-4 py-3 cursor-pointer text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface)] transition-colors flex items-center justify-between">
+                    {label}
+                    <svg className="w-4 h-4 text-[var(--muted)] group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
+                  </summary>
+                  <div className="px-4 pb-4 text-sm text-[var(--muted)] leading-relaxed whitespace-pre-wrap">{String(content)}</div>
+                </details>
+              );
+            })}
           </div>
         </div>
       )}
@@ -368,8 +519,29 @@ export default function ContractDetailPage() {
                     const analysis = analyses[p.proposal_id];
                     const score = analysis?.overall_score ?? p.ai_score;
                     const risk = analysis?.risk_flags?.length ? "High" : p.risk_level || "Pending";
+                    const isAccepted = p.status === "accepted";
+                    const isRejected = p.status === "rejected";
+                    const hasDecision = proposals.some((pr: any) => pr.status === "accepted" || pr.status === "rejected");
                     return (
-                      <div key={p.proposal_id} className={`border border-slate-200/60 rounded-xl p-5 ${idx === 0 && score ? "ring-2 ring-emerald-200" : ""}`}>
+                      <div key={p.proposal_id} className={`border rounded-xl p-5 ${
+                        isAccepted ? "border-emerald-300 bg-emerald-50/30 ring-2 ring-emerald-200" :
+                        isRejected ? "border-red-200 bg-red-50/20 opacity-70" :
+                        idx === 0 && score ? "border-slate-200/60 ring-2 ring-emerald-200" :
+                        "border-slate-200/60"
+                      }`}>
+                        {/* Status banner */}
+                        {isAccepted && (
+                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-emerald-200">
+                            <svg className="w-5 h-5 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+                            <span className="text-sm font-semibold text-emerald-700">Accepted</span>
+                          </div>
+                        )}
+                        {isRejected && (
+                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-red-200">
+                            <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd"/></svg>
+                            <span className="text-sm font-semibold text-red-600">Rejected</span>
+                          </div>
+                        )}
                         <div className="flex justify-between items-start mb-2">
                           <div>
                             <p className="font-semibold text-slate-900">{p.vendor_name}</p>
@@ -489,6 +661,23 @@ export default function ContractDetailPage() {
                                 <ul className="text-xs text-red-500 list-disc list-inside">{analysis.risk_flags.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
                               </div>
                             )}
+                          </div>
+                        )}
+
+                        {/* Accept button */}
+                        {isOwner && !isAccepted && !isRejected && !hasDecision && (
+                          <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end">
+                            <button
+                              onClick={() => acceptProposal(p.proposal_id)}
+                              disabled={!!acceptingId}
+                              className="inline-flex items-center gap-2 bg-emerald-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-sm"
+                            >
+                              {acceptingId === p.proposal_id ? (
+                                <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Accepting...</>
+                              ) : (
+                                <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>Accept Proposal</>
+                              )}
+                            </button>
                           </div>
                         )}
                       </div>

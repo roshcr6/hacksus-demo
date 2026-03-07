@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { collection, query, where, orderBy, onSnapshot, addDoc, or, Timestamp } from "firebase/firestore";
+import { collection, query, where, onSnapshot, addDoc, or, Timestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatDistanceToNow } from "date-fns";
@@ -35,8 +35,7 @@ export default function MessageBox({ otherUserId, otherUserName }: { otherUserId
       or(
         where("sender_id", "==", user.uid),
         where("receiver_id", "==", user.uid)
-      ),
-      orderBy("timestamp", "asc")
+      )
     );
     const unsub = onSnapshot(q, (snap) => {
       const msgs = snap.docs
@@ -45,7 +44,12 @@ export default function MessageBox({ otherUserId, otherUserName }: { otherUserId
           (m) =>
             (m.sender_id === user.uid && m.receiver_id === otherUserId) ||
             (m.sender_id === otherUserId && m.receiver_id === user.uid)
-        );
+        )
+        .sort((a, b) => {
+          const ta = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0;
+          const tb = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0;
+          return ta - tb;
+        });
       setMessages(msgs);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
     });
