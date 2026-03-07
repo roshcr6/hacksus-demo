@@ -34,26 +34,32 @@ export default function PostCard({ post }: { post: Post }) {
 
   const handleLike = async () => {
     if (!user) return;
-    const ref = doc(db, "posts", post.post_id);
-    await updateDoc(ref, {
-      likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid),
-    });
-
+    try {
+      const ref = doc(db, "posts", post.post_id);
+      await updateDoc(ref, {
+        likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid),
+      });
+    } catch (err) {
+      console.error("Failed to update like:", err);
+    }
   };
 
   const handleComment = async () => {
     if (!user || !comment.trim()) return;
-    const ref = doc(db, "posts", post.post_id);
-    await updateDoc(ref, {
-      comments: arrayUnion({
-        user_id: user.uid,
-        user_name: profile?.company_name || "Unknown",
-        text: comment.trim(),
-        created_at: Timestamp.now(),
-      }),
-
-    });
-    setComment("");
+    try {
+      const ref = doc(db, "posts", post.post_id);
+      await updateDoc(ref, {
+        comments: arrayUnion({
+          user_id: user.uid,
+          user_name: profile?.company_name || "Unknown",
+          text: comment.trim(),
+          created_at: Timestamp.now(),
+        }),
+      });
+      setComment("");
+    } catch (err) {
+      console.error("Failed to post comment:", err);
+    }
   };
 
   return (

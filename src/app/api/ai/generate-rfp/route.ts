@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+import { ollamaChat, AGENT_MODEL } from "@/lib/ollama";
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,17 +33,17 @@ Generate a structured RFP with the following sections:
 
 Make it professional, detailed, and ready for vendor review. Use clear section headers and bullet points where appropriate.`;
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+    // Agent: RFP Writing → Llama 3 (document generation)
+    const rfp = await ollamaChat({
+      model: AGENT_MODEL.RFP_WRITING,
       messages: [{ role: "user", content: prompt }],
-      max_tokens: 2000,
+      max_tokens: 8000,
       temperature: 0.7,
-    });
-
-    const rfp = completion.choices[0]?.message?.content || "Failed to generate RFP.";
+    }) || "Failed to generate RFP.";
     return NextResponse.json({ rfp });
-  } catch (error: any) {
-    console.error("RFP generation error:", error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to generate RFP";
+    console.error("RFP generation error:", message);
     return NextResponse.json({ error: "Failed to generate RFP" }, { status: 500 });
   }
 }

@@ -54,13 +54,17 @@ export default function MessageBox({ otherUserId, otherUserName }: { otherUserId
 
   const sendMessage = async () => {
     if (!user || !text.trim()) return;
-    await addDoc(collection(db, "messages"), {
-      sender_id: user.uid,
-      receiver_id: otherUserId,
-      text: text.trim(),
-      timestamp: Timestamp.now(),
-    });
-    setText("");
+    try {
+      await addDoc(collection(db, "messages"), {
+        sender_id: user.uid,
+        receiver_id: otherUserId,
+        text: text.trim(),
+        timestamp: Timestamp.now(),
+      });
+      setText("");
+    } catch (err) {
+      console.error("Failed to send message:", err);
+    }
   };
 
   return (

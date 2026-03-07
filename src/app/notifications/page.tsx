@@ -41,12 +41,20 @@ export default function NotificationsPage() {
   }, [user]);
 
   const markAsRead = async (id: string) => {
-    await updateDoc(doc(db, "notifications", id), { read: true });
+    try {
+      await updateDoc(doc(db, "notifications", id), { read: true });
+    } catch (err) {
+      console.error("Failed to mark notification as read:", err);
+    }
   };
 
   const markAllAsRead = async () => {
-    const unread = notifications.filter((n) => !n.read);
-    await Promise.all(unread.map((n) => updateDoc(doc(db, "notifications", n.notification_id), { read: true })));
+    try {
+      const unread = notifications.filter((n) => !n.read);
+      await Promise.all(unread.map((n) => updateDoc(doc(db, "notifications", n.notification_id), { read: true })));
+    } catch (err) {
+      console.error("Failed to mark all as read:", err);
+    }
   };
 
   const getIcon = (type: string) => {

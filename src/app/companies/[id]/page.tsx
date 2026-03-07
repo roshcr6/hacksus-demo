@@ -25,9 +25,14 @@ export default function CompanyProfilePage() {
 
   useEffect(() => {
     const fetchCompany = async () => {
-      const snap = await getDoc(doc(db, "users", companyId));
-      if (snap.exists()) setCompany({ id: snap.id, ...snap.data() });
-      setLoading(false);
+      try {
+        const snap = await getDoc(doc(db, "users", companyId));
+        if (snap.exists()) setCompany({ id: snap.id, ...snap.data() });
+      } catch (err) {
+        console.error("Failed to fetch company:", err);
+      } finally {
+        setLoading(false);
+      }
     };
     fetchCompany();
   }, [companyId]);
@@ -52,16 +57,20 @@ export default function CompanyProfilePage() {
 
   const handleFollow = async () => {
     if (!user) return;
-    const ref = doc(db, "users", companyId);
-    await updateDoc(ref, {
-      followers: isFollowing ? arrayRemove(user.uid) : arrayUnion(user.uid),
-    });
-    setCompany((prev: any) => ({
-      ...prev,
-      followers: isFollowing
-        ? prev.followers.filter((f: string) => f !== user.uid)
-        : [...(prev.followers || []), user.uid],
-    }));
+    try {
+      const ref = doc(db, "users", companyId);
+      await updateDoc(ref, {
+        followers: isFollowing ? arrayRemove(user.uid) : arrayUnion(user.uid),
+      });
+      setCompany((prev: any) => ({
+        ...prev,
+        followers: isFollowing
+          ? (prev.followers ?? []).filter((f: string) => f !== user.uid)
+          : [...(prev.followers || []), user.uid],
+      }));
+    } catch (err) {
+      console.error("Follow action failed:", err);
+    }
   };
 
   const handleSubmitReview = async () => {
@@ -81,6 +90,9 @@ export default function CompanyProfilePage() {
       await updateDoc(doc(db, "users", companyId), { rating: parseFloat(avg.toFixed(1)) });
       setReviewForm({ rating: 5, comment: "" });
       setShowReviewForm(false);
+    } catch (err) {
+      console.error("Failed to submit review:", err);
+      alert("Failed to submit review. Please try again.");
     } finally {
       setSubmittingReview(false);
     }

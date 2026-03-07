@@ -23,16 +23,22 @@ export default function HomePage() {
   const handlePost = async () => {
     if (!user || !newPost.trim()) return;
     setPosting(true);
-    await addDoc(collection(db, "posts"), {
-      company_id: user.uid,
-      company_name: profile?.company_name || "Unknown",
-      content: newPost.trim(),
-      created_at: serverTimestamp(),
-      likes: [],
-      comments: [],
-    });
-    setNewPost("");
-    setPosting(false);
+    try {
+      await addDoc(collection(db, "posts"), {
+        company_id: user.uid,
+        company_name: profile?.company_name || "Unknown",
+        content: newPost.trim(),
+        created_at: serverTimestamp(),
+        likes: [],
+        comments: [],
+      });
+      setNewPost("");
+    } catch (err) {
+      console.error("Failed to create post:", err);
+      alert("Failed to create post. Please try again.");
+    } finally {
+      setPosting(false);
+    }
   };
 
   return (

@@ -65,20 +65,26 @@ export default function ProfilePage() {
   const handleSave = async () => {
     if (!user) return;
     setSaving(true);
-    const specialties = editForm.specialties_text.split(",").map(s => s.trim()).filter(Boolean);
-    await updateDoc(doc(db, "users", user.uid), {
-      company_name: editForm.company_name,
-      industry: editForm.industry,
-      location: editForm.location,
-      website: editForm.website,
-      description: editForm.description,
-      founded_year: editForm.founded_year,
-      company_size: editForm.company_size,
-      phone: editForm.phone,
-      registration_number: editForm.registration_number,
-      specialties,
-    });
-    setSaving(false);
+    try {
+      const specialties = editForm.specialties_text.split(",").map(s => s.trim()).filter(Boolean);
+      await updateDoc(doc(db, "users", user.uid), {
+        company_name: editForm.company_name,
+        industry: editForm.industry,
+        location: editForm.location,
+        website: editForm.website,
+        description: editForm.description,
+        founded_year: editForm.founded_year,
+        company_size: editForm.company_size,
+        phone: editForm.phone,
+        registration_number: editForm.registration_number,
+        specialties,
+      });
+    } catch (err) {
+      console.error("Failed to save profile:", err);
+      alert("Failed to save changes. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const fileToDataUrl = (file: File): Promise<string> =>

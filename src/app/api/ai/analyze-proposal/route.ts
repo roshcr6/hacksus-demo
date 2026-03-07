@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+import { ollamaChatJSON, AGENT_MODEL } from "@/lib/ollama";
 
 export async function POST(req: NextRequest) {
   try {
@@ -42,20 +40,20 @@ Return ONLY valid JSON in this exact format, no markdown:
   }
 }`;
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [{ role: "user", content: prompt }],
-      max_tokens: 800,
+    // Agent: Requirement Extraction → Mistral (structured scoring)
+    const analysis = await ollamaChatJSON({
+      model: AGENT_MODEL.REQUIREMENT_EXTRACTION,
+      messages: [
+        { role: "system", content: "You are a JSON-only API. You MUST respond with raw valid JSON only. No explanations, no markdown, no text before or after the JSON object." },
+        { role: "user", content: prompt },
+      ],
+      max_tokens: 4000,
       temperature: 0.3,
     });
-
-    const raw = completion.choices[0]?.message?.content || "{}";
-    // Strip potential markdown code fences
-    const cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-    const analysis = JSON.parse(cleaned);
     return NextResponse.json({ analysis });
-  } catch (error: any) {
-    console.error("Proposal analysis error:", error?.message || error);
-    return NextResponse.json({ error: error?.message || "Failed to analyze proposal" }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to analyze proposal";
+    console.error("Proposal analysis error:", message);
+    return NextResponse.json({ error: "Failed to analyze proposal" }, { status: 500 });
   }
 }

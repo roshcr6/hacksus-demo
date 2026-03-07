@@ -55,11 +55,17 @@ export default function PostContractPage() {
     const unsub = onSnapshot(q, (snap) => {
       const contracts = snap.docs.map((d) => ({ contract_id: d.id, ...normalizeDoc(d.data()) }));
       setMyContracts(contracts);
-      if (contracts.length > 0 && !selectedContract) setSelectedContract(contracts[0].contract_id);
       setLoadingResponses(false);
     });
     return () => unsub();
   }, [user]);
+
+  // Auto-select first contract if none selected
+  useEffect(() => {
+    if (myContracts.length > 0 && !selectedContract) {
+      setSelectedContract(myContracts[0].contract_id);
+    }
+  }, [myContracts, selectedContract]);
 
   // Fetch proposals for selected contract
   useEffect(() => {

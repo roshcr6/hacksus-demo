@@ -38,9 +38,14 @@ export default function ContractDetailPage() {
 
   useEffect(() => {
     const fetchContract = async () => {
-      const snap = await getDoc(doc(db, "contracts", contractId));
-      if (snap.exists()) setContract({ contract_id: snap.id, ...normalizeDoc(snap.data()) });
-      setLoading(false);
+      try {
+        const snap = await getDoc(doc(db, "contracts", contractId));
+        if (snap.exists()) setContract({ contract_id: snap.id, ...normalizeDoc(snap.data()) });
+      } catch (err) {
+        console.error("Failed to fetch contract:", err);
+      } finally {
+        setLoading(false);
+      }
     };
     fetchContract();
   }, [contractId]);
@@ -72,8 +77,9 @@ export default function ContractDetailPage() {
           ai_score: analysis.vendor_score,
           risk_level: analysis.risk_flags.length > 0 ? "High" : "Low",
         });
-      } catch (err: any) {
-        console.error("Failed to analyze proposal", p.proposal_id, err?.message || err);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("Failed to analyze proposal", p.proposal_id, msg);
       }
     }
     setAnalyses(newAnalyses);
