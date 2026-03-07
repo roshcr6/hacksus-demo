@@ -46,8 +46,8 @@ export default function MessageBox({ otherUserId, otherUserName }: { otherUserId
             (m.sender_id === otherUserId && m.receiver_id === user.uid)
         )
         .sort((a, b) => {
-          const ta = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0;
-          const tb = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0;
+          const ta = toDate(a.timestamp)?.getTime() ?? 0;
+          const tb = toDate(b.timestamp)?.getTime() ?? 0;
           return ta - tb;
         });
       setMessages(msgs);

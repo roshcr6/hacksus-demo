@@ -85,15 +85,52 @@ const SECTION_ICONS: Record<keyof ProposalSections, string> = {
   final_declaration: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z",
 };
 
-type Step = "rfp_analysis" | "choice" | "chat_build" | "upload_edit" | "editor" | "preview";
-
-/** Truncate long text for display cards */
-function truncateText(text: string | undefined | null, max = 60): string {
-  if (!text) return "N/A";
-  const s = String(text).trim();
+/** Truncate a verbose string to the first N characters, appending ellipsis. */
+function shortDisplay(value: unknown, max = 60): string {
+  const s = String(value ?? "N/A");
   if (s.length <= max) return s;
   return s.slice(0, max).trimEnd() + "…";
 }
+
+/** Extract a short budget figure from verbose text, e.g. "$50,000" or the first line. */
+function shortBudget(raw: unknown): string {
+  const s = String(raw ?? "");
+  // Try to find a dollar amount
+  const match = s.match(/\$[\d,]+(?:\.\d{2})?(?:\s*(?:–|-)\s*\$[\d,]+(?:\.\d{2})?)?/);
+  if (match) return match[0];
+  // Fallback: first sentence or 60 chars
+  const firstSentence = s.split(/[.\n]/)[0];
+  return shortDisplay(firstSentence, 60);
+}
+
+/** Extract a short deadline from verbose text. */
+function shortDeadline(raw: unknown): string {
+  const s = String(raw ?? "");
+  // Try to find a date pattern
+  const dateMatch = s.match(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/) || s.match(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*\s+\d{1,2},?\s*\d{4}\b/i);
+  if (dateMatch) return dateMatch[0];
+  // Try to find "X weeks/months/days"
+  const durationMatch = s.match(/\d+\s*(?:weeks?|months?|days?|years?)/i);
+  if (durationMatch) return durationMatch[0];
+  // Total duration pattern
+  const totalMatch = s.match(/total\s+(?:estimated\s+)?duration[:\s]+([^\n.]+)/i);
+  if (totalMatch) return totalMatch[1].trim();
+  const firstLine = s.split(/\n/)[0];
+  return shortDisplay(firstLine, 60);
+}
+
+/** Render basic markdown bold **text** as JSX. */
+function renderDescription(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={i} className="font-semibold text-[var(--foreground)]">{part.slice(2, -2)}</strong>;
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+type Step = "rfp_analysis" | "choice" | "chat_build" | "upload_edit" | "editor" | "preview";
 
 /* ═══════════════════════════════════════════════════════════ */
 export default function ApplyPage() {
@@ -504,7 +541,7 @@ export default function ApplyPage() {
         {/* ─── Step Progress Bar ─── */}
         <div className="flex items-center gap-2 mb-8 overflow-x-auto pb-2">
           {[
-            { key: "rfp_analysis", label: "Review Contract", alt: undefined },
+            { key: "rfp_analysis", label: "Analyze RFP", alt: undefined },
             { key: "choice", label: "Choose Method", alt: undefined },
             { key: "chat_build", label: "Build Proposal", alt: "upload_edit" },
             { key: "editor", label: "Edit & Refine", alt: undefined },
@@ -531,142 +568,106 @@ export default function ApplyPage() {
 
         {/* ─── Contract Summary Strip ─── */}
         <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/60 rounded-2xl p-5 mb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase tracking-wider text-blue-500 font-semibold mb-1">Applying to</p>
-              <h1 className="text-lg font-bold text-[var(--foreground)] leading-snug">{contract.title as string}</h1>
+          <p className="text-[10px] uppercase tracking-widest text-blue-500 font-semibold mb-1">Applying to</p>
+          <h1 className="text-lg font-bold text-[var(--foreground)] leading-snug mb-3">{contract.title as string}</h1>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--muted)]">
+            <div className="flex items-center gap-1.5">
+              <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <span className="font-semibold text-[var(--foreground)]">{shortBudget(contract.budget)}</span>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="bg-white/80 backdrop-blur-sm rounded-xl px-3.5 py-2 border border-blue-100">
-                <p className="text-[10px] text-[var(--muted)] font-medium">Industry</p>
-                <p className="text-xs font-semibold text-[var(--foreground)]">{(contract.industry as string) || "N/A"}</p>
-              </div>
-              <div className="bg-white/80 backdrop-blur-sm rounded-xl px-3.5 py-2 border border-blue-100">
-                <p className="text-[10px] text-[var(--muted)] font-medium">Status</p>
-                <p className="text-xs font-semibold text-emerald-600">Open</p>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+              <span className="font-semibold text-[var(--foreground)]">{shortDeadline(contract.deadline)}</span>
             </div>
+            {contract.industry ? (
+              <div className="flex items-center gap-1.5">
+                <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                <span className="font-semibold text-[var(--foreground)] capitalize">{contract.industry as string}</span>
+              </div>
+            ) : null}
           </div>
         </div>
 
         {/* ═══════════════════════════════════════════════════ */}
-        {/*           STEP 1: RFP ANALYSIS                     */}
+        {/*           STEP 1: RFP OVERVIEW                      */}
         {/* ═══════════════════════════════════════════════════ */}
         {step === "rfp_analysis" && (
           <div className="space-y-6">
-            {/* Contract Overview */}
-            <div className="card !p-0 overflow-hidden">
-              <div className="bg-gradient-to-r from-slate-50 to-gray-50 px-6 py-4 border-b border-[var(--divider)]">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
-                    <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-[var(--foreground)]">Contract Overview</h2>
-                    <p className="text-xs text-[var(--muted)]">Review the details before building your proposal</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-6 space-y-5">
-                {/* Description */}
-                <div>
-                  <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wider mb-2">Description</h3>
-                  <p className="text-sm text-[var(--foreground)] leading-relaxed">{contract.description as string}</p>
-                </div>
-
-                {/* Key Info Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3.5">
-                    <div className="flex items-center gap-1.5 mb-1.5">
-                      <svg className="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                      <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-wide">Budget</p>
-                    </div>
-                    <p className="text-sm font-bold text-[var(--foreground)] line-clamp-2">{truncateText(contract.budget as string, 80)}</p>
-                  </div>
-                  <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-3.5">
-                    <div className="flex items-center gap-1.5 mb-1.5">
-                      <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                      <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-wide">Deadline</p>
-                    </div>
-                    <p className="text-sm font-bold text-[var(--foreground)] line-clamp-2">{truncateText(contract.deadline as string, 80)}</p>
-                  </div>
-                  <div className="bg-violet-50/60 border border-violet-100 rounded-xl p-3.5">
-                    <div className="flex items-center gap-1.5 mb-1.5">
-                      <svg className="w-3.5 h-3.5 text-violet-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
-                      <p className="text-[10px] font-semibold text-violet-600 uppercase tracking-wide">Industry</p>
-                    </div>
-                    <p className="text-sm font-bold text-[var(--foreground)]">{(contract.industry as string) || "N/A"}</p>
-                  </div>
-                  <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-3.5">
-                    <div className="flex items-center gap-1.5 mb-1.5">
-                      <svg className="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
-                      <p className="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">Certifications</p>
-                    </div>
-                    <p className="text-sm font-bold text-[var(--foreground)]">{(contract.required_certifications as string) || "None"}</p>
-                  </div>
-                </div>
-
-                {/* Budget & Timeline Expandable Details */}
-                {(String(contract.budget || "").length > 80 || String(contract.deadline || "").length > 80) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {String(contract.budget || "").length > 80 && (
-                      <details className="group">
-                        <summary className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-emerald-700 hover:text-emerald-800 transition-colors">
-                          <svg className="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                          View Full Budget Details
-                        </summary>
-                        <div className="mt-2 bg-emerald-50/40 border border-emerald-100 rounded-xl p-4 text-sm text-[var(--foreground)] leading-relaxed">
-                          {String(contract.budget)}
-                        </div>
-                      </details>
-                    )}
-                    {String(contract.deadline || "").length > 80 && (
-                      <details className="group">
-                        <summary className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-blue-700 hover:text-blue-800 transition-colors">
-                          <svg className="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                          View Full Timeline Details
-                        </summary>
-                        <div className="mt-2 bg-blue-50/40 border border-blue-100 rounded-xl p-4 text-sm text-[var(--foreground)] leading-relaxed">
-                          {String(contract.deadline)}
-                        </div>
-                      </details>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
             {/* RFP Document Preview */}
             {typeof contract.rfp_document === "string" && !(contract.rfp_document).startsWith("data:") && (
-              <details className="card !p-0 overflow-hidden group" open>
-                <summary className="flex items-center gap-3 px-6 py-4 cursor-pointer hover:bg-[var(--surface)] transition-colors border-b border-[var(--divider)]">
-                  <div className="w-9 h-9 bg-violet-100 rounded-lg flex items-center justify-center">
-                    <svg className="w-4.5 h-4.5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              <div className="card">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 bg-violet-100 rounded-xl flex items-center justify-center">
+                    <svg className="w-5 h-5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-semibold text-[var(--foreground)]">RFP Document</h3>
-                    <p className="text-xs text-[var(--muted)]">{contract.rfp_file_name ? contract.rfp_file_name as string : "Full contract requirements"}</p>
-                  </div>
-                  <svg className="w-4 h-4 text-[var(--muted)] transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                </summary>
-                <div className="p-5">
-                  <div className="bg-[var(--surface)] rounded-xl p-5 text-sm text-[var(--foreground)] whitespace-pre-wrap font-mono max-h-72 overflow-y-auto border border-[var(--divider)] leading-relaxed">
-                    {String(contract.rfp_document)}
+                  <div>
+                    <h2 className="text-lg font-semibold text-[var(--foreground)]">RFP Document</h2>
+                    <p className="text-xs text-[var(--muted)]">{contract.rfp_file_name ? contract.rfp_file_name as string : "Contract requirements"}</p>
                   </div>
                 </div>
-              </details>
+                <div className="bg-[var(--surface)] rounded-xl p-5 text-sm text-[var(--foreground)] whitespace-pre-wrap font-mono max-h-72 overflow-y-auto border border-[var(--divider)] leading-relaxed">
+                  {String(contract.rfp_document)}
+                </div>
+              </div>
             )}
 
-            {/* Continue CTA */}
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/60 rounded-2xl p-6 flex flex-col sm:flex-row items-center gap-4">
-              <div className="flex-1 min-w-0">
-                <h3 className="text-base font-bold text-[var(--foreground)] mb-1">Ready to build your proposal?</h3>
-                <p className="text-sm text-[var(--muted)]">Our AI assistant will guide you through creating a professional, RFP-tailored proposal step by step.</p>
+            {/* Contract Details */}
+            <div className="card">
+              <h2 className="text-lg font-semibold text-[var(--foreground)] mb-3">Contract Details</h2>
+              <div className="text-sm text-[var(--muted)] leading-relaxed mb-5">
+                {renderDescription(contract.description as string)}
               </div>
-              <button onClick={() => setStep("choice")} className="shrink-0 flex items-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-8 py-3.5 rounded-full text-sm font-bold transition-all shadow-md hover:shadow-lg">
+
+              {/* Info Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-[var(--surface)] rounded-xl p-3">
+                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Budget</p>
+                  <p className="font-semibold text-[var(--foreground)] text-sm">{shortBudget(contract.budget)}</p>
+                </div>
+                <div className="bg-[var(--surface)] rounded-xl p-3">
+                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Deadline</p>
+                  <p className="font-semibold text-[var(--foreground)] text-sm">{shortDeadline(contract.deadline)}</p>
+                </div>
+                <div className="bg-[var(--surface)] rounded-xl p-3">
+                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Industry</p>
+                  <p className="font-semibold text-[var(--foreground)] text-sm capitalize">{(contract.industry as string) || "N/A"}</p>
+                </div>
+                <div className="bg-[var(--surface)] rounded-xl p-3">
+                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Certifications</p>
+                  <p className="font-semibold text-[var(--foreground)] text-sm">{(contract.required_certifications as string) || "None"}</p>
+                </div>
+              </div>
+
+              {/* Expandable full budget & deadline details */}
+              {(String(contract.budget ?? "").length > 60 || String(contract.deadline ?? "").length > 60) && (
+                <details className="mt-4 group">
+                  <summary className="text-xs text-[var(--primary)] cursor-pointer font-medium hover:underline flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                    View full budget &amp; timeline details
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {String(contract.budget ?? "").length > 60 && (
+                      <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--divider)]">
+                        <p className="text-[10px] uppercase tracking-wide font-semibold text-[var(--muted)] mb-1">Full Budget Details</p>
+                        <p className="text-sm text-[var(--foreground)] leading-relaxed whitespace-pre-wrap">{contract.budget as string}</p>
+                      </div>
+                    )}
+                    {String(contract.deadline ?? "").length > 60 && (
+                      <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--divider)]">
+                        <p className="text-[10px] uppercase tracking-wide font-semibold text-[var(--muted)] mb-1">Full Timeline Details</p>
+                        <p className="text-sm text-[var(--foreground)] leading-relaxed whitespace-pre-wrap">{contract.deadline as string}</p>
+                      </div>
+                    )}
+                  </div>
+                </details>
+              )}
+            </div>
+
+            {/* Continue Button */}
+            <div className="flex justify-end">
+              <button onClick={() => setStep("choice")} className="flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-8 py-3.5 rounded-full text-sm font-semibold transition-all shadow-md hover:shadow-lg">
                 Continue to Proposal Builder
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
               </button>
             </div>
           </div>
