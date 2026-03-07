@@ -2,8 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { doc, getDoc, collection, addDoc, Timestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { db, storage } from "@/services/firebase";
+import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -24,7 +23,7 @@ import {
   type ProposalCritique,
   type ExpandProgress,
 } from "@/services/aiService";
-import { downloadProposalPDF, generateProposalPDFBlob, TEMPLATE_OPTIONS, type TemplateName } from "@/services/pdfGenerator";
+import { downloadProposalPDF, generateProposalPDF, TEMPLATE_OPTIONS, type TemplateName } from "@/services/pdfGenerator";
 
 /* ─── helpers ─────────────────────────────────────────────── */
 function normalizeDoc(data: Record<string, unknown>): Record<string, unknown> {
@@ -164,6 +163,9 @@ export default function ApplyPage() {
   const [expanding, setExpanding] = useState(false);
   const [expandProgress, setExpandProgress] = useState<ExpandProgress | null>(null);
   const [executiveSummary, setExecutiveSummary] = useState("");
+
+  /* ─── PDF Preview ─── */
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   /* ─── Fetch contract ─── */
   useEffect(() => {
@@ -326,7 +328,7 @@ export default function ApplyPage() {
   };
 
   /* ═══ PDF helpers ═══ */
-  const getPdfInput = () => ({
+  const getPdfInput = useCallback(() => ({
     title: proposalTitle || "Vendor Proposal",
     vendorName: profile?.company_name || "Vendor",
     contractTitle: (contract?.title as string) || "Contract",
@@ -337,11 +339,27 @@ export default function ApplyPage() {
     template: selectedTemplate,
     chartData,
     executiveSummary,
-  });
+  }), [proposalTitle, profile?.company_name, contract?.title, totalPrice, timelineSummary, sections, selectedTemplate, chartData, executiveSummary]);
 
   const handleDownloadPDF = () => {
     downloadProposalPDF(getPdfInput());
   };
+
+  /* Regenerate PDF preview when on preview step and inputs change */
+  useEffect(() => {
+    if (step !== "preview") return;
+    // Revoke old URL to avoid memory leaks
+    let url: string | null = null;
+    try {
+      const pdfDoc = generateProposalPDF(getPdfInput());
+      const blob = pdfDoc.output("blob");
+      url = URL.createObjectURL(blob);
+      setPdfPreviewUrl(url);
+    } catch (e) {
+      console.error("PDF preview generation failed:", e);
+    }
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [step, getPdfInput]);
 
   /* ═══ AI Critique & Refine ═══ */
   const handleCritique = async () => {
@@ -405,20 +423,27 @@ export default function ApplyPage() {
 
   /* ═══ STEP 5: Submit ═══ */
   const handleSubmit = async () => {
-    if (!user || !totalPrice.trim()) {
-      alert("Please ensure you have a price set before submitting.");
+    if (!user) {
+      alert("Please sign in to submit.");
       return;
     }
     setSubmitting(true);
     try {
-      const proposalDoc = buildProposalDocument();
-
-      // Generate PDF blob and upload to Firebase Storage
-      const pdfBlob = generateProposalPDFBlob(getPdfInput());
       const safeName = (proposalTitle || "proposal").replace(/[^a-zA-Z0-9]/g, "_");
-      const storageRef = ref(storage, `proposals/${contractId}/${user.uid}/${safeName}.pdf`);
-      await uploadBytes(storageRef, pdfBlob, { contentType: "application/pdf" });
-      const pdfUrl = await getDownloadURL(storageRef);
+
+      // Store proposal data for PDF regeneration on the receiver side
+      const proposalData = {
+        title: proposalTitle || "Vendor Proposal",
+        vendorName: profile?.company_name || "Vendor",
+        contractTitle: (contract?.title as string) || "Contract",
+        totalPrice,
+        timeline: timelineSummary,
+        sections,
+        sectionLabels: SECTION_LABELS,
+        template: selectedTemplate,
+        chartData: chartData || null,
+        executiveSummary: executiveSummary || "",
+      };
 
       await addDoc(collection(db, "proposals"), {
         contract_id: contractId,
@@ -427,8 +452,8 @@ export default function ApplyPage() {
         price: totalPrice,
         timeline: timelineSummary,
         experience: sections.past_experience.slice(0, 500),
-        proposal_file: proposalDoc,
-        proposal_pdf_url: pdfUrl,
+        proposal_data: JSON.stringify(proposalData),
+        proposal_file_name: `${safeName}.pdf`,
         proposal_type: "generated",
         ai_score: null,
         risk_level: null,
@@ -444,54 +469,26 @@ export default function ApplyPage() {
         });
       }
       router.push(`/contracts/${contractId}`);
-    } catch {
-      alert("Failed to submit proposal.");
+    } catch (err) {
+      console.error("Proposal submission failed:", err);
+      alert("Failed to submit proposal. Check the console for details.");
       setSubmitting(false);
     }
   };
 
-  const buildProposalDocument = () => {
-    const lines = [
-      "═══════════════════════════════════════════════════════",
-      `   ${proposalTitle || "VENDOR PROPOSAL"}`,
-      "═══════════════════════════════════════════════════════",
-      "",
-      `Date: ${new Date().toLocaleDateString()}`,
-      `Vendor: ${profile?.company_name || "N/A"}`,
-      `Contract: ${(contract?.title as string) || "N/A"}`,
-      `Total Price: ${totalPrice}`,
-      `Timeline: ${timelineSummary}`,
-      "",
-    ];
-    const sectionKeys = Object.keys(SECTION_LABELS) as (keyof ProposalSections)[];
-    sectionKeys.forEach((key, idx) => {
-      if (sections[key]) {
-        lines.push("───────────────────────────────────────────────────────");
-        lines.push(`${idx + 1}. ${SECTION_LABELS[key].toUpperCase()}`);
-        lines.push("───────────────────────────────────────────────────────");
-        lines.push(sections[key]);
-        lines.push("");
-      }
-    });
-    lines.push("═══════════════════════════════════════════════════════");
-    lines.push(`Submitted by: ${profile?.company_name || "Vendor"}`);
-    lines.push("═══════════════════════════════════════════════════════");
-    return lines.join("\n");
-  };
-
   /* ─── Loading / auth guards ─── */
-  if (loading) return <div className="flex justify-center items-center min-h-screen text-slate-400">Loading...</div>;
-  if (!contract) return <div className="flex justify-center items-center min-h-screen text-slate-400">Contract not found.</div>;
-  if (!user) return <div className="flex justify-center items-center min-h-screen text-slate-400">Please sign in to apply.</div>;
+  if (loading) return <div className="flex justify-center items-center min-h-screen text-[var(--muted)]">Loading...</div>;
+  if (!contract) return <div className="flex justify-center items-center min-h-screen text-[var(--muted)]">Contract not found.</div>;
+  if (!user) return <div className="flex justify-center items-center min-h-screen text-[var(--muted)]">Please sign in to apply.</div>;
 
   /* ═══════════════════════════════════════════════════════════ */
   /*                        RENDER                              */
   /* ═══════════════════════════════════════════════════════════ */
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
+    <div className="min-h-screen bg-[var(--background)]">
       <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Back link */}
-        <Link href={`/contracts/${contractId}`} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-blue-700 mb-6 transition-colors">
+        <Link href={`/contracts/${contractId}`} className="inline-flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--primary)] mb-6 transition-colors">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           Back to Contract
         </Link>
@@ -512,9 +509,9 @@ export default function ApplyPage() {
             const isPast = i < currentIdx;
             return (
               <div key={s.key} className="flex items-center gap-2 shrink-0">
-                {i > 0 && <div className={`w-8 h-0.5 ${isPast ? "bg-blue-500" : "bg-slate-200"}`} />}
-                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${isActive ? "bg-blue-600 text-white shadow-md" : isPast ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-400"}`}>
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isActive ? "bg-white/20" : isPast ? "bg-blue-200 text-blue-700" : "bg-slate-200"}`}>
+                {i > 0 && <div className={`w-8 h-0.5 ${isPast ? "bg-[var(--primary)]" : "bg-[var(--divider)]"}`} />}
+                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${isActive ? "bg-[var(--primary)] text-white shadow-md" : isPast ? "bg-blue-100 text-[var(--primary)]" : "bg-[var(--surface)] text-[var(--muted)]"}`}>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isActive ? "bg-white/20" : isPast ? "bg-blue-200 text-[var(--primary)]" : "bg-[var(--divider)]"}`}>
                     {isPast ? "✓" : i + 1}
                   </span>
                   {s.label}
@@ -528,11 +525,11 @@ export default function ApplyPage() {
         <div className="bg-blue-50 border border-blue-200/60 rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-blue-500 font-semibold mb-0.5">Applying to</p>
-            <h1 className="text-base font-bold text-slate-900">{contract.title as string}</h1>
+            <h1 className="text-base font-bold text-[var(--foreground)]">{contract.title as string}</h1>
           </div>
-          <div className="flex items-center gap-4 text-xs text-slate-500">
-            <span>Budget: <span className="font-semibold text-slate-700">${contract.budget as string}</span></span>
-            <span>Deadline: <span className="font-semibold text-slate-700">{contract.deadline as string}</span></span>
+          <div className="flex items-center gap-4 text-xs text-[var(--muted)]">
+            <span>Budget: <span className="font-semibold text-[var(--foreground)]">${contract.budget as string}</span></span>
+            <span>Deadline: <span className="font-semibold text-[var(--foreground)]">{contract.deadline as string}</span></span>
           </div>
         </div>
 
@@ -543,50 +540,50 @@ export default function ApplyPage() {
           <div className="space-y-6">
             {/* RFP Preview */}
             {typeof contract.rfp_document === "string" && !(contract.rfp_document).startsWith("data:") && (
-              <div className="bg-white rounded-2xl border border-slate-200/60 p-6 shadow-sm">
+              <div className="card">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-10 h-10 bg-violet-100 rounded-xl flex items-center justify-center">
                     <svg className="w-5 h-5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-slate-900">RFP Document</h2>
-                    <p className="text-xs text-slate-400">{contract.rfp_file_name ? contract.rfp_file_name as string : "Contract requirements"}</p>
+                    <h2 className="text-lg font-semibold text-[var(--foreground)]">RFP Document</h2>
+                    <p className="text-xs text-[var(--muted)]">{contract.rfp_file_name ? contract.rfp_file_name as string : "Contract requirements"}</p>
                   </div>
                 </div>
-                <div className="bg-slate-50 rounded-xl p-5 text-sm text-slate-600 whitespace-pre-wrap font-mono max-h-72 overflow-y-auto border border-slate-200/60 leading-relaxed">
+                <div className="bg-[var(--surface)] rounded-xl p-5 text-sm text-[var(--foreground)] whitespace-pre-wrap font-mono max-h-72 overflow-y-auto border border-[var(--divider)] leading-relaxed">
                   {String(contract.rfp_document)}
                 </div>
               </div>
             )}
 
             {/* Contract Details */}
-            <div className="bg-white rounded-2xl border border-slate-200/60 p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900 mb-2">Contract Details</h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-4">{contract.description as string}</p>
+            <div className="card">
+              <h2 className="text-lg font-semibold text-[var(--foreground)] mb-2">Contract Details</h2>
+              <p className="text-sm text-[var(--muted)] leading-relaxed mb-4">{contract.description as string}</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                <div className="bg-slate-50 rounded-xl p-3"><p className="text-slate-400 text-xs">Budget</p><p className="font-semibold text-slate-900">${contract.budget as string}</p></div>
-                <div className="bg-slate-50 rounded-xl p-3"><p className="text-slate-400 text-xs">Deadline</p><p className="font-semibold text-slate-900">{contract.deadline as string}</p></div>
-                <div className="bg-slate-50 rounded-xl p-3"><p className="text-slate-400 text-xs">Industry</p><p className="font-semibold text-slate-900">{(contract.industry as string) || "N/A"}</p></div>
-                <div className="bg-slate-50 rounded-xl p-3"><p className="text-slate-400 text-xs">Certifications</p><p className="font-semibold text-slate-900">{(contract.required_certifications as string) || "None"}</p></div>
+                <div className="bg-[var(--surface)] rounded-xl p-3"><p className="text-[var(--muted)] text-xs">Budget</p><p className="font-semibold text-[var(--foreground)]">${contract.budget as string}</p></div>
+                <div className="bg-[var(--surface)] rounded-xl p-3"><p className="text-[var(--muted)] text-xs">Deadline</p><p className="font-semibold text-[var(--foreground)]">{contract.deadline as string}</p></div>
+                <div className="bg-[var(--surface)] rounded-xl p-3"><p className="text-[var(--muted)] text-xs">Industry</p><p className="font-semibold text-[var(--foreground)]">{(contract.industry as string) || "N/A"}</p></div>
+                <div className="bg-[var(--surface)] rounded-xl p-3"><p className="text-[var(--muted)] text-xs">Certifications</p><p className="font-semibold text-[var(--foreground)]">{(contract.required_certifications as string) || "None"}</p></div>
               </div>
             </div>
 
             {/* AI Analysis */}
             {rfpAnalysis && (
-              <div className="bg-white rounded-2xl border border-violet-200/60 p-6 shadow-sm">
+              <div className="card !border-violet-200/60">
                 <div className="flex items-center gap-2 mb-4">
                   <div className="w-8 h-8 bg-violet-100 rounded-lg flex items-center justify-center">
                     <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                   </div>
-                  <h2 className="text-lg font-semibold text-slate-900">AI Analysis</h2>
+                  <h2 className="text-lg font-semibold text-[var(--foreground)]">AI Analysis</h2>
                 </div>
-                <p className="text-sm text-slate-600 mb-4 leading-relaxed">{rfpAnalysis.summary}</p>
+                <p className="text-sm text-[var(--muted)] mb-4 leading-relaxed">{rfpAnalysis.summary}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {(rfpAnalysis.key_requirements?.length ?? 0) > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Key Requirements</h3>
+                      <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">Key Requirements</h3>
                       <ul className="space-y-1">{rfpAnalysis.key_requirements.map((r, i) => (
-                        <li key={i} className="text-sm text-slate-600 flex items-start gap-2">
+                        <li key={i} className="text-sm text-[var(--muted)] flex items-start gap-2">
                           <svg className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                           {r}
                         </li>
@@ -595,9 +592,9 @@ export default function ApplyPage() {
                   )}
                   {(rfpAnalysis.evaluation_criteria?.length ?? 0) > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Evaluation Criteria</h3>
+                      <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">Evaluation Criteria</h3>
                       <ul className="space-y-1">{rfpAnalysis.evaluation_criteria.map((c, i) => (
-                        <li key={i} className="text-sm text-slate-600 flex items-start gap-2">
+                        <li key={i} className="text-sm text-[var(--muted)] flex items-start gap-2">
                           <svg className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                           {c}
                         </li>
@@ -606,9 +603,9 @@ export default function ApplyPage() {
                   )}
                   {(rfpAnalysis.deliverables?.length ?? 0) > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Expected Deliverables</h3>
+                      <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">Expected Deliverables</h3>
                       <ul className="space-y-1">{rfpAnalysis.deliverables.map((d, i) => (
-                        <li key={i} className="text-sm text-slate-600 flex items-start gap-2">
+                        <li key={i} className="text-sm text-[var(--muted)] flex items-start gap-2">
                           <svg className="w-4 h-4 text-violet-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                           {d}
                         </li>
@@ -617,7 +614,7 @@ export default function ApplyPage() {
                   )}
                   {(rfpAnalysis.required_certifications?.length ?? 0) > 0 && (
                     <div>
-                      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Required Certifications</h3>
+                      <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">Required Certifications</h3>
                       <div className="flex flex-wrap gap-2">{rfpAnalysis.required_certifications.map((c, i) => (
                         <span key={i} className="bg-amber-50 text-amber-700 px-2.5 py-1 rounded-lg text-xs font-medium">{c}</span>
                       ))}</div>
@@ -638,7 +635,7 @@ export default function ApplyPage() {
                   )}
                 </button>
               )}
-              <button onClick={() => setStep("choice")} className={`flex-1 flex items-center justify-center gap-2 ${rfpAnalysis ? "bg-blue-600 hover:bg-blue-700" : "bg-slate-200 text-slate-700 hover:bg-slate-300"} text-white px-6 py-3.5 rounded-xl text-sm font-semibold transition-all shadow-sm`}>
+              <button onClick={() => setStep("choice")} className={`flex-1 flex items-center justify-center gap-2 ${rfpAnalysis ? "bg-[var(--primary)] hover:bg-[var(--primary-hover)]" : "bg-[var(--surface)] text-[var(--foreground)] hover:bg-gray-200"} text-white px-6 py-3.5 rounded-full text-sm font-semibold transition-all shadow-sm`}>
                 Continue to Proposal Builder
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
               </button>
@@ -652,8 +649,8 @@ export default function ApplyPage() {
         {step === "choice" && (
           <div className="space-y-6">
             <div className="text-center mb-2">
-              <h2 className="text-2xl font-bold text-slate-900">How would you like to create your proposal?</h2>
-              <p className="text-sm text-slate-500 mt-2">Choose your preferred method — our AI will help you build a winning proposal either way.</p>
+              <h2 className="text-2xl font-bold text-[var(--foreground)]">How would you like to create your proposal?</h2>
+              <p className="text-sm text-[var(--muted)] mt-2">Choose your preferred method — our AI will help you build a winning proposal either way.</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -661,12 +658,12 @@ export default function ApplyPage() {
               <button onClick={() => {
                 setChatMessages([]);
                 setStep("chat_build");
-              }} className="group bg-white border-2 border-slate-200 hover:border-violet-400 rounded-2xl p-8 text-left transition-all hover:shadow-lg">
-                <div className="w-14 h-14 bg-violet-100 group-hover:bg-violet-200 rounded-2xl flex items-center justify-center mb-5 transition-colors">
+              }} className="group bg-white border-2 border-[var(--divider)] hover:border-violet-400 rounded-2xl p-8 text-left transition-all hover:shadow-lg">
+                <div className="w-14 h-14 bg-violet-100 group-hover:bg-violet-200 rounded-full flex items-center justify-center mb-5 transition-colors">
                   <svg className="w-7 h-7 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Build from Scratch</h3>
-                <p className="text-sm text-slate-500 leading-relaxed mb-4">Our AI assistant will interview you step-by-step, asking targeted questions based on the RFP requirements to build a professional proposal.</p>
+                <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">Build from Scratch</h3>
+                <p className="text-sm text-[var(--muted)] leading-relaxed mb-4">Our AI assistant will interview you step-by-step, asking targeted questions based on the RFP requirements to build a professional proposal.</p>
                 <div className="flex flex-wrap gap-2">
                   <span className="bg-violet-50 text-violet-600 px-2.5 py-1 rounded-lg text-xs font-medium">AI-Guided</span>
                   <span className="bg-violet-50 text-violet-600 px-2.5 py-1 rounded-lg text-xs font-medium">Interactive Chat</span>
@@ -675,12 +672,12 @@ export default function ApplyPage() {
               </button>
 
               {/* Edit Existing */}
-              <button onClick={() => setStep("upload_edit")} className="group bg-white border-2 border-slate-200 hover:border-blue-400 rounded-2xl p-8 text-left transition-all hover:shadow-lg">
-                <div className="w-14 h-14 bg-blue-100 group-hover:bg-blue-200 rounded-2xl flex items-center justify-center mb-5 transition-colors">
+              <button onClick={() => setStep("upload_edit")} className="group bg-white border-2 border-[var(--divider)] hover:border-blue-400 rounded-2xl p-8 text-left transition-all hover:shadow-lg">
+                <div className="w-14 h-14 bg-blue-100 group-hover:bg-blue-200 rounded-full flex items-center justify-center mb-5 transition-colors">
                   <svg className="w-7 h-7 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Edit Existing Proposal</h3>
-                <p className="text-sm text-slate-500 leading-relaxed mb-4">Upload your existing proposal document. Our AI will parse it into sections so you can edit, enhance, and refine each part before submitting.</p>
+                <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">Edit Existing Proposal</h3>
+                <p className="text-sm text-[var(--muted)] leading-relaxed mb-4">Upload your existing proposal document. Our AI will parse it into sections so you can edit, enhance, and refine each part before submitting.</p>
                 <div className="flex flex-wrap gap-2">
                   <span className="bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg text-xs font-medium">Upload &amp; Parse</span>
                   <span className="bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg text-xs font-medium">Section Editor</span>
@@ -689,7 +686,7 @@ export default function ApplyPage() {
               </button>
             </div>
 
-            <button onClick={() => setStep("rfp_analysis")} className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-600 transition-colors mx-auto">
+            <button onClick={() => setStep("rfp_analysis")} className="flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--foreground)] transition-colors mx-auto">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
               Back to RFP Analysis
             </button>
@@ -703,8 +700,8 @@ export default function ApplyPage() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">AI Proposal Builder</h2>
-                <p className="text-xs text-slate-500">Answer all 15 sections. The AI will ask about each one in order.</p>
+                <h2 className="text-lg font-bold text-[var(--foreground)]">AI Proposal Builder</h2>
+                <p className="text-xs text-[var(--muted)]">Answer all 15 sections. The AI will ask about each one in order.</p>
               </div>
               <div className="flex gap-2">
                 {(proposalReady || chatMessages.length >= 6) && !showPdfOptions && (
@@ -726,12 +723,12 @@ export default function ApplyPage() {
             </div>
 
             {/* Section Progress Bar */}
-            <div className="bg-white rounded-2xl border border-slate-200/60 p-4 shadow-sm">
+            <div className="card !p-4">
               <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold text-slate-600">Interview Progress</p>
+                <p className="text-xs font-semibold text-[var(--foreground)]">Interview Progress</p>
                 <span className="text-xs font-bold text-violet-600">{Math.min(sectionIndex, 15)}/15 Sections</span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-2.5">
+              <div className="w-full bg-[var(--surface)] rounded-full h-2.5">
                 <div className="bg-gradient-to-r from-violet-500 to-emerald-500 h-2.5 rounded-full transition-all duration-700 ease-out" style={{ width: `${(Math.min(sectionIndex, 15) / 15) * 100}%` }} />
               </div>
             </div>
@@ -740,8 +737,8 @@ export default function ApplyPage() {
             <div className="flex gap-4">
               {/* Section Progress Sidebar */}
               <div className="hidden lg:block w-52 shrink-0">
-                <div className="bg-white rounded-2xl border border-slate-200/60 p-3 shadow-sm sticky top-24">
-                  <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold px-2 mb-2">Section Checklist</p>
+                <div className="card !p-3 sticky top-24">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold px-2 mb-2">Section Checklist</p>
                   <div className="space-y-0.5 max-h-[26rem] overflow-y-auto">
                     {(Object.keys(SECTION_LABELS) as (keyof ProposalSections)[]).map((key, idx) => {
                       const isCovered = idx < sectionIndex;
@@ -749,14 +746,14 @@ export default function ApplyPage() {
                       return (
                         <div
                           key={key}
-                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all ${isCovered ? "bg-emerald-50 text-emerald-700" : isAsking ? "bg-violet-50 text-violet-700 ring-1 ring-violet-300" : "text-slate-500"}`}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all ${isCovered ? "bg-emerald-50 text-emerald-700" : isAsking ? "bg-violet-50 text-violet-700 ring-1 ring-violet-300" : "text-[var(--muted)]"}`}
                         >
                           {isCovered ? (
                             <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
                           ) : isAsking ? (
                             <div className="w-3.5 h-3.5 border-2 border-violet-500 rounded-full shrink-0 bg-violet-200 animate-pulse" />
                           ) : (
-                            <div className="w-3.5 h-3.5 border-2 border-slate-300 rounded-full shrink-0" />
+                            <div className="w-3.5 h-3.5 border-2 border-[var(--divider)] rounded-full shrink-0" />
                           )}
                           <span className={`truncate ${isCovered ? "font-medium" : isAsking ? "font-semibold" : ""}`}>{SECTION_LABELS[key]}</span>
                         </div>
@@ -768,7 +765,7 @@ export default function ApplyPage() {
 
               {/* Chat Window */}
               <div className="flex-1 min-w-0">
-                <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden">
+                <div className="card !p-0 overflow-hidden">
                   <div className="h-[28rem] overflow-y-auto p-5 space-y-4">
                     {/* Welcome message */}
                     {chatMessages.length === 0 && !chatLoading && (
@@ -776,8 +773,8 @@ export default function ApplyPage() {
                         <div className="w-8 h-8 bg-violet-100 rounded-full flex items-center justify-center shrink-0">
                           <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                         </div>
-                        <div className="bg-slate-50 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[80%]">
-                          <p className="text-sm text-slate-700 leading-relaxed">
+                        <div className="bg-[var(--surface)] rounded-2xl rounded-tl-sm px-4 py-3 max-w-[80%]">
+                          <p className="text-sm text-[var(--foreground)] leading-relaxed">
                             Hi! I&apos;m your AI proposal assistant. I&apos;ll guide you through <strong>all 15 sections</strong> to build a comprehensive proposal for <strong>{contract.title as string}</strong>.
                             {rfpAnalysis && <> I&apos;ve analyzed the RFP and will tailor my questions to the requirements.</>}
                             {" "}Let&apos;s start with <strong>Section 1: Vendor Basic Information</strong> — tell me your company name, primary contact, email, phone, address, and years of experience.
@@ -795,7 +792,7 @@ export default function ApplyPage() {
                             <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                           )}
                         </div>
-                        <div className={`rounded-2xl px-4 py-3 max-w-[80%] ${msg.role === "user" ? "bg-blue-600 text-white rounded-tr-sm" : "bg-slate-50 text-slate-700 rounded-tl-sm"}`}>
+                        <div className={`rounded-2xl px-4 py-3 max-w-[80%] ${msg.role === "user" ? "bg-[var(--primary)] text-white rounded-tr-sm" : "bg-[var(--surface)] text-[var(--foreground)] rounded-tl-sm"}`}>
                           <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                         </div>
                       </div>
@@ -806,11 +803,11 @@ export default function ApplyPage() {
                         <div className="w-8 h-8 bg-violet-100 rounded-full flex items-center justify-center shrink-0">
                           <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                         </div>
-                        <div className="bg-slate-50 rounded-2xl rounded-tl-sm px-4 py-3">
+                        <div className="bg-[var(--surface)] rounded-2xl rounded-tl-sm px-4 py-3">
                           <div className="flex gap-1.5">
-                            <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
-                            <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
-                            <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                            <div className="w-2 h-2 bg-[var(--muted)] rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                            <div className="w-2 h-2 bg-[var(--muted)] rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                            <div className="w-2 h-2 bg-[var(--muted)] rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
                           </div>
                         </div>
                       </div>
@@ -819,16 +816,16 @@ export default function ApplyPage() {
                   </div>
 
                   {/* Input */}
-                  <div className="border-t border-slate-200/60 p-4 bg-slate-50/50">
+                  <div className="border-t border-[var(--divider)] p-4 bg-[var(--surface)]/50">
                     <form onSubmit={(e) => { e.preventDefault(); handleSendChat(); }} className="flex gap-3">
                       <input
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
                         placeholder="Type your response..."
                         disabled={chatLoading}
-                        className="flex-1 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-400 transition-all disabled:opacity-50 bg-white"
+                        className="input-field !rounded-xl disabled:opacity-50"
                       />
-                      <button type="submit" disabled={chatLoading || !chatInput.trim()} className="bg-violet-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
+                      <button type="submit" disabled={chatLoading || !chatInput.trim()} className="bg-violet-600 text-white px-5 py-2.5 rounded-full text-sm font-semibold hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
                       </button>
                     </form>
@@ -845,19 +842,19 @@ export default function ApplyPage() {
                     <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Proposal Generated Successfully!</h3>
-                    <p className="text-xs text-slate-500">Choose a PDF template and download, or continue to the editor for refinements.</p>
+                    <h3 className="text-base font-bold text-[var(--foreground)]">Proposal Generated Successfully!</h3>
+                    <p className="text-xs text-[var(--muted)]">Choose a PDF template and download, or continue to the editor for refinements.</p>
                   </div>
                 </div>
 
                 {/* Template Picker */}
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">PDF Template</h4>
+                  <h4 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">PDF Template</h4>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {TEMPLATE_OPTIONS.map((t) => (
-                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-emerald-500 bg-emerald-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
-                        <p className="text-sm font-semibold text-slate-800">{t.label}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">{t.desc}</p>
+                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-emerald-500 bg-emerald-50" : "border-[var(--divider)] bg-white hover:border-[var(--muted)]"}`}>
+                        <p className="text-sm font-semibold text-[var(--foreground)]">{t.label}</p>
+                        <p className="text-[10px] text-[var(--muted)] mt-0.5">{t.desc}</p>
                       </button>
                     ))}
                   </div>
@@ -866,12 +863,12 @@ export default function ApplyPage() {
                 {/* Section Summary */}
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {(Object.keys(SECTION_LABELS) as (keyof ProposalSections)[]).map((key) => (
-                    <div key={key} className={`px-2 py-1.5 rounded-lg text-center ${sections[key] ? "bg-emerald-100/80" : "bg-slate-100"}`}>
-                      <p className="text-[9px] text-slate-500 truncate">{SECTION_LABELS[key]}</p>
+                    <div key={key} className={`px-2 py-1.5 rounded-lg text-center ${sections[key] ? "bg-emerald-100/80" : "bg-[var(--surface)]"}`}>
+                      <p className="text-[9px] text-[var(--muted)] truncate">{SECTION_LABELS[key]}</p>
                       {sections[key] ? (
                         <svg className="w-3.5 h-3.5 text-emerald-500 mx-auto mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
                       ) : (
-                        <svg className="w-3.5 h-3.5 text-slate-300 mx-auto mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
+                        <svg className="w-3.5 h-3.5 text-[var(--muted)] mx-auto mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
                       )}
                     </div>
                   ))}
@@ -883,11 +880,11 @@ export default function ApplyPage() {
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                     Download PDF
                   </button>
-                  <button onClick={() => setStep("editor")} className="flex items-center gap-2 bg-white text-slate-700 px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-all border border-slate-200 shadow-sm">
+                  <button onClick={() => setStep("editor")} className="btn-outline flex items-center gap-2 !px-5 !py-2.5 !text-sm">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                     Edit &amp; Refine Sections
                   </button>
-                  <button onClick={() => setStep("preview")} className="flex items-center gap-2 bg-white text-slate-700 px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 transition-all border border-slate-200 shadow-sm">
+                  <button onClick={() => setStep("preview")} className="btn-outline flex items-center gap-2 !px-5 !py-2.5 !text-sm">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                     Preview &amp; Submit
                   </button>
@@ -896,12 +893,12 @@ export default function ApplyPage() {
             )}
 
             <div className="flex items-center justify-between">
-              <button onClick={() => setStep("choice")} className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-600 transition-colors">
+              <button onClick={() => setStep("choice")} className="flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 Back
               </button>
               {chatMessages.length > 0 && (
-                <p className="text-xs text-slate-400">{chatMessages.filter((m) => m.role === "user").length} responses &middot; {Math.min(sectionIndex, 15)}/15 sections covered</p>
+                <p className="text-xs text-[var(--muted)]">{chatMessages.filter((m) => m.role === "user").length} responses &middot; {Math.min(sectionIndex, 15)}/15 sections covered</p>
               )}
             </div>
           </div>
@@ -913,12 +910,12 @@ export default function ApplyPage() {
         {step === "upload_edit" && (
           <div className="space-y-6">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Upload Your Existing Proposal</h2>
-              <p className="text-xs text-slate-500 mt-1">Upload a text-based proposal document. Our AI will parse it into editable sections.</p>
+              <h2 className="text-lg font-bold text-[var(--foreground)]">Upload Your Existing Proposal</h2>
+              <p className="text-xs text-[var(--muted)] mt-1">Upload a text-based proposal document. Our AI will parse it into editable sections.</p>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200/60 p-8 shadow-sm">
-              <label className="group flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl cursor-pointer transition-all">
+            <div className="card !p-8">
+              <label className="group flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[var(--divider)] hover:border-[var(--primary)] hover:bg-blue-50/30 rounded-xl cursor-pointer transition-all">
                 <input type="file" accept=".txt,.doc,.docx,.pdf" onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) {
@@ -932,20 +929,20 @@ export default function ApplyPage() {
                     <div className="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center mx-auto mb-3">
                       <svg className="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                     </div>
-                    <p className="text-sm font-semibold text-slate-700">{uploadFileName}</p>
-                    <p className="text-xs text-slate-400 mt-1">Click to replace</p>
+                    <p className="text-sm font-semibold text-[var(--foreground)]">{uploadFileName}</p>
+                    <p className="text-xs text-[var(--muted)] mt-1">Click to replace</p>
                   </div>
                 ) : (
                   <div className="text-center">
-                    <svg className="w-10 h-10 text-slate-400 mx-auto mb-3 group-hover:text-blue-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                    <p className="text-sm font-medium text-slate-600">Click to upload proposal document</p>
-                    <p className="text-xs text-slate-400 mt-1">TXT files recommended &middot; Up to 700 KB</p>
+                    <svg className="w-10 h-10 text-[var(--muted)] mx-auto mb-3 group-hover:text-[var(--primary)] transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
+                    <p className="text-sm font-medium text-[var(--foreground)]">Click to upload proposal document</p>
+                    <p className="text-xs text-[var(--muted)] mt-1">TXT files recommended &middot; Up to 700 KB</p>
                   </div>
                 )}
               </label>
 
               {uploadFile && (
-                <button onClick={handleParseUpload} disabled={parsingUpload} className="mt-5 w-full flex items-center justify-center gap-2 bg-blue-600 text-white px-6 py-3.5 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-all shadow-sm">
+                <button onClick={handleParseUpload} disabled={parsingUpload} className="mt-5 w-full btn-primary flex items-center justify-center gap-2 !py-3.5">
                   {parsingUpload ? (
                     <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Parsing with AI...</>
                   ) : (
@@ -955,7 +952,7 @@ export default function ApplyPage() {
               )}
             </div>
 
-            <button onClick={() => setStep("choice")} className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-600 transition-colors">
+            <button onClick={() => setStep("choice")} className="flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
               Back
             </button>
@@ -969,8 +966,8 @@ export default function ApplyPage() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Proposal Editor</h2>
-                <p className="text-xs text-slate-500">Edit each section. Use AI to refine any section, or type directly.</p>
+                <h2 className="text-lg font-bold text-[var(--foreground)]">Proposal Editor</h2>
+                <p className="text-xs text-[var(--muted)]">Edit each section. Use AI to refine any section, or type directly.</p>
               </div>
               <button onClick={() => setStep("preview")} className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-all shadow-sm">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
@@ -979,19 +976,19 @@ export default function ApplyPage() {
             </div>
 
             {/* Proposal Title & Meta */}
-            <div className="bg-white rounded-2xl border border-slate-200/60 p-5 shadow-sm">
+            <div className="card">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-1">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">Proposal Title</label>
-                  <input value={proposalTitle} onChange={(e) => setProposalTitle(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
+                  <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">Proposal Title</label>
+                  <input value={proposalTitle} onChange={(e) => setProposalTitle(e.target.value)} className="input-field" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">Total Price</label>
-                  <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} placeholder="e.g., $45,000" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
+                  <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">Total Price</label>
+                  <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} placeholder="e.g., $45,000" className="input-field" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">Timeline</label>
-                  <input value={timelineSummary} onChange={(e) => setTimelineSummary(e.target.value)} placeholder="e.g., 3 months" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
+                  <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">Timeline</label>
+                  <input value={timelineSummary} onChange={(e) => setTimelineSummary(e.target.value)} placeholder="e.g., 3 months" className="input-field" />
                 </div>
               </div>
             </div>
@@ -1000,16 +997,16 @@ export default function ApplyPage() {
             <div className="flex gap-6">
               {/* Sidebar */}
               <div className="hidden md:block w-56 shrink-0">
-                <div className="bg-white rounded-2xl border border-slate-200/60 p-3 shadow-sm sticky top-24">
-                  <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold px-2 mb-2">Sections</p>
+                <div className="card !p-3 sticky top-24">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold px-2 mb-2">Sections</p>
                   <div className="space-y-0.5">
                     {(Object.keys(SECTION_LABELS) as (keyof ProposalSections)[]).map((key) => (
                       <button
                         key={key}
                         onClick={() => setActiveEditorSection(key)}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${activeEditorSection === key ? "bg-blue-50 text-blue-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"}`}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${activeEditorSection === key ? "bg-blue-50 text-[var(--primary)]" : "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"}`}
                       >
-                        <svg className={`w-3.5 h-3.5 shrink-0 ${activeEditorSection === key ? "text-blue-500" : "text-slate-400"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={SECTION_ICONS[key]} /></svg>
+                        <svg className={`w-3.5 h-3.5 shrink-0 ${activeEditorSection === key ? "text-[var(--primary)]" : "text-[var(--muted)]"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={SECTION_ICONS[key]} /></svg>
                         <span className="truncate">{SECTION_LABELS[key]}</span>
                         {sections[key] && <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full ml-auto shrink-0" />}
                       </button>
@@ -1025,7 +1022,7 @@ export default function ApplyPage() {
                   <select
                     value={activeEditorSection}
                     onChange={(e) => setActiveEditorSection(e.target.value as keyof ProposalSections)}
-                    className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                    className="input-field !rounded-xl"
                   >
                     {(Object.keys(SECTION_LABELS) as (keyof ProposalSections)[]).map((key) => (
                       <option key={key} value={key}>{SECTION_LABELS[key]} {sections[key] ? "✓" : ""}</option>
@@ -1034,12 +1031,12 @@ export default function ApplyPage() {
                 </div>
 
                 {/* Active Section Editor */}
-                <div className="bg-white rounded-2xl border border-slate-200/60 p-6 shadow-sm">
+                <div className="card !p-6">
                   <div className="flex items-center gap-3 mb-4">
                     <div className="w-9 h-9 bg-blue-50 rounded-lg flex items-center justify-center">
                       <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={SECTION_ICONS[activeEditorSection]} /></svg>
                     </div>
-                    <h3 className="text-base font-semibold text-slate-900">{SECTION_LABELS[activeEditorSection]}</h3>
+                    <h3 className="text-base font-semibold text-[var(--foreground)]">{SECTION_LABELS[activeEditorSection]}</h3>
                   </div>
 
                   <textarea
@@ -1047,18 +1044,18 @@ export default function ApplyPage() {
                     onChange={(e) => setSections((prev) => ({ ...prev, [activeEditorSection]: e.target.value }))}
                     rows={12}
                     placeholder={`Write your ${SECTION_LABELS[activeEditorSection].toLowerCase()} here...`}
-                    className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all leading-relaxed resize-y"
+                    className="input-field !rounded-xl !leading-relaxed resize-y"
                   />
 
                   {/* AI Edit Section */}
-                  <div className="mt-4 pt-4 border-t border-slate-100">
+                  <div className="mt-4 pt-4 border-t border-[var(--divider)]">
                     {editingSection === activeEditorSection ? (
                       <div className="space-y-3">
                         <div className="flex items-center gap-2">
                           <div className="w-6 h-6 bg-violet-100 rounded-md flex items-center justify-center">
                             <svg className="w-3.5 h-3.5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                           </div>
-                          <p className="text-xs font-semibold text-slate-700">AI Edit Instructions</p>
+                          <p className="text-xs font-semibold text-[var(--foreground)]">AI Edit Instructions</p>
                         </div>
                         <textarea
                           value={editInstructions}
@@ -1075,7 +1072,7 @@ export default function ApplyPage() {
                               <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>Apply AI Edit</>
                             )}
                           </button>
-                          <button onClick={() => { setEditingSection(null); setEditInstructions(""); }} className="text-xs text-slate-400 hover:text-slate-600 px-3 py-2 transition-colors">Cancel</button>
+                          <button onClick={() => { setEditingSection(null); setEditInstructions(""); }} className="text-xs text-[var(--muted)] hover:text-[var(--foreground)] px-3 py-2 transition-colors">Cancel</button>
                         </div>
                       </div>
                     ) : (
@@ -1094,11 +1091,11 @@ export default function ApplyPage() {
                     const idx = keys.indexOf(activeEditorSection);
                     return (
                       <>
-                        <button onClick={() => idx > 0 && setActiveEditorSection(keys[idx - 1])} disabled={idx === 0} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 disabled:opacity-30 transition-colors">
+                        <button onClick={() => idx > 0 && setActiveEditorSection(keys[idx - 1])} disabled={idx === 0} className="flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-30 transition-colors">
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                           Previous Section
                         </button>
-                        <button onClick={() => idx < keys.length - 1 && setActiveEditorSection(keys[idx + 1])} disabled={idx === keys.length - 1} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 disabled:opacity-30 transition-colors">
+                        <button onClick={() => idx < keys.length - 1 && setActiveEditorSection(keys[idx + 1])} disabled={idx === keys.length - 1} className="flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-30 transition-colors">
                           Next Section
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </button>
@@ -1109,7 +1106,7 @@ export default function ApplyPage() {
               </div>
             </div>
 
-            <button onClick={() => setStep("choice")} className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-600 transition-colors">
+            <button onClick={() => setStep("choice")} className="flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
               Back to Method Selection
             </button>
@@ -1123,39 +1120,43 @@ export default function ApplyPage() {
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Preview Your Proposal</h2>
-                <p className="text-xs text-slate-500">Review your complete proposal before submitting.</p>
+                <h2 className="text-lg font-bold text-[var(--foreground)]">Preview Your Proposal</h2>
+                <p className="text-xs text-[var(--muted)]">Review your complete proposal before submitting.</p>
               </div>
-              <button onClick={() => setStep("editor")} className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-blue-600 transition-colors">
+              <button onClick={() => setStep("editor")} className="flex items-center gap-1.5 text-sm text-[var(--muted)] hover:text-[var(--primary)] transition-colors">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                 Edit
               </button>
             </div>
 
-            {/* Proposal Document Preview */}
-            <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden">
-              {/* Header */}
-              <div className="bg-gradient-to-r from-blue-600 to-violet-600 p-8 text-white">
-                <p className="text-[10px] uppercase tracking-wider text-blue-200 mb-1">Vendor Proposal</p>
-                <h1 className="text-2xl font-bold">{proposalTitle || "Untitled Proposal"}</h1>
-                <div className="flex flex-wrap gap-4 mt-4 text-sm text-blue-100">
-                  <span>Vendor: <strong className="text-white">{profile?.company_name || "N/A"}</strong></span>
-                  <span>Contract: <strong className="text-white">{contract.title as string}</strong></span>
-                  <span>Price: <strong className="text-white">{totalPrice || "TBD"}</strong></span>
-                  <span>Timeline: <strong className="text-white">{timelineSummary || "TBD"}</strong></span>
+            {/* Quick Edit Bar */}
+            <div className="card">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">Total Price</label>
+                  <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} placeholder="e.g., $45,000" className="input-field" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">Timeline</label>
+                  <input value={timelineSummary} onChange={(e) => setTimelineSummary(e.target.value)} placeholder="e.g., 3 months" className="input-field" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">Proposal Title</label>
+                  <input value={proposalTitle} onChange={(e) => setProposalTitle(e.target.value)} placeholder="Vendor Proposal" className="input-field" />
                 </div>
               </div>
+            </div>
 
-              {/* Template Selector & AI Tools */}
-              <div className="px-6 sm:px-8 pt-6 space-y-4">
+            {/* Template Selector & AI Tools */}
+            <div className="card space-y-4">
                 {/* Template Picker */}
                 <div>
-                  <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">PDF Template</h3>
+                  <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">PDF Template</h3>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {TEMPLATE_OPTIONS.map((t) => (
-                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-blue-500 bg-blue-50" : "border-slate-200 hover:border-slate-300"}`}>
-                        <p className="text-sm font-semibold text-slate-800">{t.label}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">{t.desc}</p>
+                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-[var(--primary)] bg-blue-50" : "border-[var(--divider)] hover:border-[var(--muted)]"}`}>
+                        <p className="text-sm font-semibold text-[var(--foreground)]">{t.label}</p>
+                        <p className="text-[10px] text-[var(--muted)] mt-0.5">{t.desc}</p>
                       </button>
                     ))}
                   </div>
@@ -1207,7 +1208,7 @@ export default function ApplyPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
                       {Object.entries(critique.section_scores ?? {}).slice(0, 8).map(([key, s]) => (
                         <div key={key} className="bg-white rounded-lg p-2 text-center">
-                          <p className="text-[10px] text-slate-400 truncate">{key.replace(/_/g, " ")}</p>
+                          <p className="text-[10px] text-[var(--muted)] truncate">{key.replace(/_/g, " ")}</p>
                           <p className={`text-sm font-bold ${s.score >= 80 ? "text-emerald-600" : s.score >= 60 ? "text-amber-600" : "text-red-600"}`}>{s.score}</p>
                         </div>
                       ))}
@@ -1235,52 +1236,36 @@ export default function ApplyPage() {
                     <p className="text-[10px] text-blue-500 mt-2">Charts will be included in the generated PDF.</p>
                   </div>
                 )}
-              </div>
+            </div>
 
-              {/* Sections */}
-              <div className="p-6 sm:p-8 space-y-8">
-                {/* Executive Summary */}
-                {executiveSummary && (
-                  <div className="bg-gradient-to-r from-blue-50 to-violet-50 border border-blue-200/60 rounded-xl p-5 mb-4">
-                    <div className="flex items-center gap-3 mb-3">
-                      <span className="w-7 h-7 bg-blue-100 rounded-lg flex items-center justify-center">
-                        <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                      </span>
-                      <h3 className="text-base font-semibold text-blue-900">Executive Summary</h3>
-                    </div>
-                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap pl-10">{executiveSummary}</p>
-                  </div>
-                )}
-                {(Object.keys(SECTION_LABELS) as (keyof ProposalSections)[]).map((key, idx) => (
-                  sections[key] ? (
-                    <div key={key}>
-                      <div className="flex items-center gap-3 mb-3">
-                        <span className="w-7 h-7 bg-blue-50 rounded-lg flex items-center justify-center text-xs font-bold text-blue-600">{idx + 1}</span>
-                        <h3 className="text-base font-semibold text-slate-900">{SECTION_LABELS[key]}</h3>
-                      </div>
-                      <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap pl-10">{sections[key]}</p>
-                    </div>
-                  ) : null
-                ))}
+            {/* PDF Preview */}
+            <div className="card !p-0 overflow-hidden">
+              <div className="bg-[var(--surface)] border-b border-[var(--divider)] px-4 py-2 flex items-center gap-2">
+                <svg className="w-4 h-4 text-red-500" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM6 20V4h7v5h5v11H6z"/></svg>
+                <span className="text-sm font-semibold text-[var(--foreground)]">PDF Preview</span>
+                <span className="text-xs text-[var(--muted)] ml-auto">This is the exact PDF that will be submitted</span>
               </div>
-
-              {/* Footer */}
-              <div className="bg-slate-50 border-t border-slate-200/60 p-6 text-center">
-                <p className="text-xs text-slate-400">Submitted by {profile?.company_name || "Vendor"} &middot; {new Date().toLocaleDateString()}</p>
-              </div>
+              {pdfPreviewUrl ? (
+                <iframe src={pdfPreviewUrl} className="w-full border-0" style={{ height: "80vh", minHeight: "600px" }} title="Proposal PDF Preview" />
+              ) : (
+                <div className="flex items-center justify-center py-20 text-[var(--muted)]">
+                  <div className="w-6 h-6 border-2 border-[var(--muted)]/30 border-t-[var(--muted)] rounded-full animate-spin mr-3" />
+                  Generating PDF preview...
+                </div>
+              )}
             </div>
 
             {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-3">
-              <button onClick={() => setStep("editor")} className="flex-1 flex items-center justify-center gap-2 bg-slate-100 text-slate-700 px-6 py-3.5 rounded-xl text-sm font-semibold hover:bg-slate-200 transition-all">
+              <button onClick={() => setStep("editor")} className="flex-1 flex items-center justify-center gap-2 bg-[var(--surface)] text-[var(--foreground)] px-6 py-3.5 rounded-full text-sm font-semibold hover:bg-[var(--divider)] transition-all">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                 Go Back &amp; Edit
               </button>
-              <button onClick={handleDownloadPDF} className="flex-1 flex items-center justify-center gap-2 bg-blue-600 text-white px-6 py-3.5 rounded-xl text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm">
+              <button onClick={handleDownloadPDF} className="flex-1 btn-primary flex items-center justify-center gap-2 !py-3.5">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                 Download PDF
               </button>
-              <button onClick={handleSubmit} disabled={submitting || !(totalPrice || "").trim()} className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3.5 rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-md">
+              <button onClick={handleSubmit} disabled={submitting} className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3.5 rounded-full text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-md">
                 {submitting ? (
                   <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Submitting...</>
                 ) : (

@@ -98,6 +98,8 @@ export default function ProfilePage() {
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !user) return;
+    const validTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+    if (!validTypes.includes(file.type)) { alert("Please upload a valid image (JPEG, PNG, GIF, or WebP)."); return; }
     if (file.size > 500_000) { alert("Image must be under 500 KB."); return; }
     setUploadingImage(true);
     try {
@@ -142,10 +144,10 @@ export default function ProfilePage() {
   if (!user || !profile) return (
     <div className="min-h-[60vh] flex items-center justify-center">
       <div className="text-center">
-        <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-          <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        <div className="w-16 h-16 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg className="w-8 h-8 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
         </div>
-        <p className="text-slate-500 font-medium">Please sign in to view your profile</p>
+        <p className="text-[var(--muted)] font-medium">Please sign in to view your profile</p>
       </div>
     </div>
   );
@@ -172,17 +174,13 @@ export default function ProfilePage() {
       />
 
       {/* Navigation Tabs */}
-      <div className="mt-6 bg-white rounded-xl border border-slate-200/60 shadow-sm overflow-hidden">
+      <div className="mt-6 card !p-0 overflow-hidden">
         <div className="flex overflow-x-auto scrollbar-none">
           {navItems.map(({ key, label, icon }) => (
             <button
               key={key}
               onClick={() => setActiveSection(key)}
-              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium whitespace-nowrap border-b-2 transition-all duration-200 ${
-                activeSection === key
-                  ? "border-blue-700 text-blue-700 bg-blue-50/50"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50"
-              }`}
+              className={`tab-btn flex items-center gap-2 ${activeSection === key ? "active" : ""}`}
             >
               <span className="text-base">{icon}</span>
               {label}
@@ -200,18 +198,18 @@ export default function ProfilePage() {
           {activeSection === "about" && (
             <>
               {/* Company Overview */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-4 flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   About
                 </h2>
-                <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-wrap">{profile.description || "No description added yet."}</p>
+                <p className="text-[var(--muted)] text-sm leading-relaxed whitespace-pre-wrap">{profile.description || "No description added yet."}</p>
               </div>
 
               {/* Company Details Grid */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-4 flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Company Details
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -226,14 +224,14 @@ export default function ProfilePage() {
                     { label: "Email", value: profile.email, icon: "✉️" },
                   ].map((item, i) => (
                     item.value ? (
-                      <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-slate-50/80 border border-slate-100">
+                      <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-[var(--surface)] border border-[var(--divider)]">
                         <span className="text-lg mt-0.5">{item.icon}</span>
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{item.label}</p>
+                          <p className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider">{item.label}</p>
                           {item.isLink ? (
-                            <a href={item.value.startsWith("http") ? item.value : `https://${item.value}`} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 hover:underline font-medium truncate block">{item.value}</a>
+                            <a href={item.value.startsWith("http") ? item.value : `https://${item.value}`} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--primary)] hover:underline font-medium truncate block">{item.value}</a>
                           ) : (
-                            <p className="text-sm text-slate-900 font-medium truncate">{item.value}</p>
+                            <p className="text-sm text-[var(--foreground)] font-medium truncate">{item.value}</p>
                           )}
                         </div>
                       </div>
@@ -241,20 +239,20 @@ export default function ProfilePage() {
                   ))}
                 </div>
                 {!profile.industry && !profile.location && !profile.founded_year && (
-                  <p className="text-slate-400 text-sm text-center py-4">No company details added yet. Go to Settings to add them.</p>
+                  <p className="text-[var(--muted)] text-sm text-center py-4">No company details added yet. Go to Settings to add them.</p>
                 )}
               </div>
 
               {/* Specialties */}
               {specialties.length > 0 && (
-                <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                  <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <div className="card">
+                  <h2 className="text-lg font-bold text-[var(--foreground)] mb-4 flex items-center gap-2">
                     <span className="w-1 h-5 bg-violet-600 rounded-full" />
                     Specialties
                   </h2>
                   <div className="flex flex-wrap gap-2">
                     {specialties.map((s, i) => (
-                      <span key={i} className="inline-flex items-center text-sm font-medium text-violet-700 bg-violet-50 px-4 py-2 rounded-lg border border-violet-100">
+                      <span key={i} className="inline-flex items-center text-sm font-medium text-violet-700 bg-violet-50 px-4 py-2 rounded-full border border-violet-100">
                         {s}
                       </span>
                     ))}
@@ -267,20 +265,20 @@ export default function ProfilePage() {
           {/* === ACTIVITY SECTION === */}
           {activeSection === "activity" && (
             <div className="space-y-4">
-              <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Activity
-                  <span className="text-sm font-normal text-slate-400 ml-1">({posts.length} posts)</span>
+                  <span className="text-sm font-normal text-[var(--muted)] ml-1">({posts.length} posts)</span>
                 </h2>
               </div>
               {posts.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200/60 p-10 shadow-sm text-center">
-                  <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                <div className="card text-center !py-10">
+                  <div className="w-14 h-14 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-3">
                     <span className="text-2xl">📝</span>
                   </div>
-                  <p className="text-slate-500 font-medium">No activity yet</p>
-                  <p className="text-slate-400 text-sm mt-1">Posts you create will appear here</p>
+                  <p className="text-[var(--muted)] font-medium">No activity yet</p>
+                  <p className="text-[var(--muted)] text-sm mt-1">Posts you create will appear here</p>
                 </div>
               ) : (
                 posts.map((p) => <PostCard key={p.post_id} post={p} />)
@@ -291,20 +289,20 @@ export default function ProfilePage() {
           {/* === CONTRACTS SECTION === */}
           {activeSection === "contracts" && (
             <div className="space-y-4">
-              <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Contracts
-                  <span className="text-sm font-normal text-slate-400 ml-1">({contracts.length})</span>
+                  <span className="text-sm font-normal text-[var(--muted)] ml-1">({contracts.length})</span>
                 </h2>
               </div>
               {contracts.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200/60 p-10 shadow-sm text-center">
-                  <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                <div className="card text-center !py-10">
+                  <div className="w-14 h-14 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-3">
                     <span className="text-2xl">📋</span>
                   </div>
-                  <p className="text-slate-500 font-medium">No contracts posted</p>
-                  <p className="text-slate-400 text-sm mt-1">Your procurement contracts will appear here</p>
+                  <p className="text-[var(--muted)] font-medium">No contracts posted</p>
+                  <p className="text-[var(--muted)] text-sm mt-1">Your procurement contracts will appear here</p>
                 </div>
               ) : (
                 <div className="grid gap-4">{contracts.map((c) => <ContractCard key={c.contract_id} contract={c} />)}</div>
@@ -316,31 +314,31 @@ export default function ProfilePage() {
           {activeSection === "reviews" && (
             <div className="space-y-4">
               {/* Rating Overview Card */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-5 flex items-center gap-2">
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-5 flex items-center gap-2">
                   <span className="w-1 h-5 bg-yellow-500 rounded-full" />
                   Reviews & Ratings
                 </h2>
                 <div className="flex flex-col sm:flex-row gap-6">
                   {/* Big Rating */}
                   <div className="text-center sm:text-left shrink-0">
-                    <div className="text-5xl font-bold text-slate-900">{avgRating.toFixed(1)}</div>
+                    <div className="text-5xl font-bold text-[var(--foreground)]">{avgRating.toFixed(1)}</div>
                     <div className="flex justify-center sm:justify-start mt-1">
                       {[1, 2, 3, 4, 5].map(s => (
                         <span key={s} className={`text-xl ${s <= Math.round(avgRating) ? "text-yellow-400" : "text-slate-200"}`}>★</span>
                       ))}
                     </div>
-                    <p className="text-sm text-slate-400 mt-1">{reviews.length} review{reviews.length !== 1 ? "s" : ""}</p>
+                    <p className="text-sm text-[var(--muted)] mt-1">{reviews.length} review{reviews.length !== 1 ? "s" : ""}</p>
                   </div>
                   {/* Breakdown Bars */}
                   <div className="flex-1 space-y-2">
                     {ratingBreakdown.map(({ star, count, pct }) => (
                       <div key={star} className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-500 w-8 text-right">{star}★</span>
-                        <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <span className="text-sm font-medium text-[var(--muted)] w-8 text-right">{star}★</span>
+                        <div className="flex-1 h-2.5 bg-[var(--surface)] rounded-full overflow-hidden">
                           <div className="h-full bg-yellow-400 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="text-sm text-slate-400 w-8">{count}</span>
+                        <span className="text-sm text-[var(--muted)] w-8">{count}</span>
                       </div>
                     ))}
                   </div>
@@ -349,32 +347,32 @@ export default function ProfilePage() {
 
               {/* Individual Reviews */}
               {reviews.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200/60 p-10 shadow-sm text-center">
-                  <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                <div className="card text-center !py-10">
+                  <div className="w-14 h-14 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-3">
                     <span className="text-2xl">⭐</span>
                   </div>
-                  <p className="text-slate-500 font-medium">No reviews yet</p>
-                  <p className="text-slate-400 text-sm mt-1">Reviews from other companies will appear here</p>
+                  <p className="text-[var(--muted)] font-medium">No reviews yet</p>
+                  <p className="text-[var(--muted)] text-sm mt-1">Reviews from other companies will appear here</p>
                 </div>
               ) : (
                 reviews.map((r) => (
-                  <div key={r.review_id} className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm hover:shadow-md transition-shadow duration-200">
+                  <div key={r.review_id} className="card hover:shadow-md transition-shadow duration-200">
                     <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0">
+                      <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0">
                         {(r.reviewer_name || "A").charAt(0)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="font-semibold text-slate-900 text-sm">{r.reviewer_name || "Anonymous Company"}</span>
+                          <span className="font-semibold text-[var(--foreground)] text-sm">{r.reviewer_name || "Anonymous Company"}</span>
                           <div className="flex items-center gap-0.5">
                             {[1, 2, 3, 4, 5].map(s => (
                               <span key={s} className={`text-sm ${s <= r.rating ? "text-yellow-400" : "text-slate-200"}`}>★</span>
                             ))}
                           </div>
                         </div>
-                        <p className="text-sm text-slate-600 leading-relaxed">{r.comment}</p>
+                        <p className="text-sm text-[var(--muted)] leading-relaxed">{r.comment}</p>
                         {r.created_at && (
-                          <p className="text-xs text-slate-400 mt-2">
+                          <p className="text-xs text-[var(--muted)] mt-2">
                             {r.created_at?.toDate ? r.created_at.toDate().toLocaleDateString() : new Date(r.created_at).toLocaleDateString()}
                           </p>
                         )}
@@ -392,7 +390,7 @@ export default function ProfilePage() {
               {/* Verification Status */}
               <div className={`rounded-xl border p-6 shadow-sm ${profile.verified ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
                 <div className="flex items-start gap-4">
-                  <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${profile.verified ? "bg-emerald-100" : "bg-amber-100"}`}>
+                  <div className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 ${profile.verified ? "bg-emerald-100" : "bg-amber-100"}`}>
                     {profile.verified ? (
                       <svg className="w-7 h-7 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
                     ) : (
@@ -413,9 +411,9 @@ export default function ProfilePage() {
               </div>
 
               {/* Requirements Checklist */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-4 flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Verification Requirements
                 </h2>
                 <div className="space-y-3">
@@ -427,7 +425,7 @@ export default function ProfilePage() {
                     { label: "Company description", done: !!profile.description },
                     { label: "Registration/License number", done: !!profile.registration_number },
                   ].map((req, i) => (
-                    <div key={i} className={`flex items-center gap-3 p-3 rounded-lg ${req.done ? "bg-emerald-50/60" : "bg-slate-50"}`}>
+                    <div key={i} className={`flex items-center gap-3 p-3 rounded-lg ${req.done ? "bg-emerald-50/60" : "bg-[var(--surface)]"}`}>
                       <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${req.done ? "bg-emerald-500" : "bg-slate-200"}`}>
                         {req.done ? (
                           <svg className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
@@ -435,32 +433,32 @@ export default function ProfilePage() {
                           <div className="w-2 h-2 bg-slate-400 rounded-full" />
                         )}
                       </div>
-                      <span className={`text-sm font-medium ${req.done ? "text-emerald-800" : "text-slate-600"}`}>{req.label}</span>
+                      <span className={`text-sm font-medium ${req.done ? "text-emerald-800" : "text-[var(--muted)]"}`}>{req.label}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               {/* Upload License */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-2 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-2 flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Upload Documents
                 </h2>
-                <p className="text-sm text-slate-500 mb-5">Upload your company trade license, registration certificate, or other official documents (PDF, DOC, PNG, JPG).</p>
+                <p className="text-sm text-[var(--muted)] mb-5">Upload your company trade license, registration certificate, or other official documents (PDF, DOC, PNG, JPG).</p>
 
-                <label className={`group relative flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-xl transition-all duration-200 cursor-pointer ${uploadingLicense ? "border-blue-300 bg-blue-50/50" : "border-slate-300 hover:border-blue-400 hover:bg-blue-50/30"}`}>
+                <label className={`group relative flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-xl transition-all duration-200 cursor-pointer ${uploadingLicense ? "border-[var(--primary)] bg-[var(--surface)]" : "border-[var(--divider)] hover:border-[var(--primary)] hover:bg-[var(--surface)]"}`}>
                   <input type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" onChange={handleLicenseUpload} disabled={uploadingLicense} className="hidden" />
                   {uploadingLicense ? (
                     <div className="flex flex-col items-center">
-                      <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-2" />
-                      <p className="text-sm text-blue-600 font-medium">Uploading document...</p>
+                      <div className="w-8 h-8 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin mb-2" />
+                      <p className="text-sm text-[var(--primary)] font-medium">Uploading document...</p>
                     </div>
                   ) : (
                     <>
-                      <svg className="w-10 h-10 text-slate-400 mb-2 group-hover:text-blue-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                      <p className="text-sm font-medium text-slate-600">Click to upload or drag & drop</p>
-                      <p className="text-xs text-slate-400 mt-1">PDF, DOC, PNG, JPG up to 10MB</p>
+                      <svg className="w-10 h-10 text-[var(--muted)] mb-2 group-hover:text-[var(--primary)] transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                      <p className="text-sm font-medium text-[var(--foreground)]">Click to upload or drag & drop</p>
+                      <p className="text-xs text-[var(--muted)] mt-1">PDF, DOC, PNG, JPG up to 10MB</p>
                     </>
                   )}
                 </label>
@@ -468,16 +466,16 @@ export default function ProfilePage() {
                 {/* Uploaded Documents List */}
                 {licenses.length > 0 && (
                   <div className="mt-5">
-                    <h3 className="text-sm font-semibold text-slate-700 mb-3">Uploaded Documents ({licenses.length})</h3>
+                    <h3 className="text-sm font-semibold text-[var(--foreground)] mb-3">Uploaded Documents ({licenses.length})</h3>
                     <div className="space-y-2">
                       {licenses.map((lic, i) => (
-                        <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100 group hover:bg-slate-100 transition-colors">
-                          <div className="w-10 h-10 bg-white rounded-lg border border-slate-200 flex items-center justify-center shrink-0">
+                        <div key={i} className="flex items-center gap-3 p-3 bg-[var(--surface)] rounded-lg border border-[var(--divider)] group hover:bg-[var(--background)] transition-colors">
+                          <div className="w-10 h-10 bg-white rounded-lg border border-[var(--divider)] flex items-center justify-center shrink-0">
                             <span className="text-lg">{lic.name.endsWith(".pdf") ? "📕" : lic.name.match(/\.(png|jpg|jpeg)$/i) ? "🖼️" : "📄"}</span>
                           </div>
                           <div className="flex-1 min-w-0">
-                            <a href={lic.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-900 hover:text-blue-700 truncate block">{lic.name}</a>
-                            <p className="text-xs text-slate-400">{new Date(lic.uploaded_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}</p>
+                            <a href={lic.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--foreground)] hover:text-[var(--primary)] truncate block">{lic.name}</a>
+                            <p className="text-xs text-[var(--muted)]">{new Date(lic.uploaded_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}</p>
                           </div>
                           <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                         </div>
@@ -493,55 +491,55 @@ export default function ProfilePage() {
           {activeSection === "settings" && (
             <div className="space-y-6">
               {/* Profile Image */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-4 flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Profile Image
                 </h2>
                 <div className="flex items-center gap-5">
-                  <div className="w-20 h-20 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center text-white text-2xl font-bold shrink-0 shadow-md">
+                  <div className="w-20 h-20 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-full flex items-center justify-center text-white text-2xl font-bold shrink-0 shadow-md">
                     {profile.profile_image ? (
-                      <img src={profile.profile_image} alt={profile.company_name} className="w-full h-full rounded-2xl object-cover" />
+                      <img src={profile.profile_image} alt={profile.company_name} className="w-full h-full rounded-full object-cover" />
                     ) : (
                       profile.company_name?.charAt(0) || "?"
                     )}
                   </div>
                   <div>
-                    <label className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium cursor-pointer transition-all duration-200 ${uploadingImage ? "bg-slate-100 text-slate-400" : "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"}`}>
+                    <label className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium cursor-pointer transition-all duration-200 ${uploadingImage ? "bg-[var(--surface)] text-[var(--muted)]" : "bg-[var(--surface)] text-[var(--primary)] hover:bg-blue-100 border border-[var(--divider)]"}`}>
                       <input type="file" accept="image/*" onChange={handleImageUpload} disabled={uploadingImage} className="hidden" />
                       {uploadingImage ? "Uploading..." : "Change Photo"}
                     </label>
-                    <p className="text-xs text-slate-400 mt-2">JPG, PNG. Max 5MB. Recommended 400x400px.</p>
+                    <p className="text-xs text-[var(--muted)] mt-2">JPG, PNG. Max 5MB. Recommended 400x400px.</p>
                   </div>
                 </div>
               </div>
 
               {/* Company Information */}
-              <div className="bg-white rounded-xl border border-slate-200/60 p-6 shadow-sm">
-                <h2 className="text-lg font-bold text-slate-900 mb-5 flex items-center gap-2">
-                  <span className="w-1 h-5 bg-blue-700 rounded-full" />
+              <div className="card">
+                <h2 className="text-lg font-bold text-[var(--foreground)] mb-5 flex items-center gap-2">
+                  <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Company Information
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Company Name *</label>
-                    <input value={editForm.company_name} onChange={(e) => setEditForm({ ...editForm, company_name: e.target.value })} className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Company Name *</label>
+                    <input value={editForm.company_name} onChange={(e) => setEditForm({ ...editForm, company_name: e.target.value })} className="input-field" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Industry *</label>
-                    <input value={editForm.industry} onChange={(e) => setEditForm({ ...editForm, industry: e.target.value })} className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Industry *</label>
+                    <input value={editForm.industry} onChange={(e) => setEditForm({ ...editForm, industry: e.target.value })} className="input-field" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Location *</label>
-                    <input value={editForm.location} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })} className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Location *</label>
+                    <input value={editForm.location} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })} className="input-field" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Founded Year</label>
-                    <input value={editForm.founded_year} onChange={(e) => setEditForm({ ...editForm, founded_year: e.target.value })} placeholder="e.g. 2015" className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Founded Year</label>
+                    <input value={editForm.founded_year} onChange={(e) => setEditForm({ ...editForm, founded_year: e.target.value })} placeholder="e.g. 2015" className="input-field" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Company Size</label>
-                    <select value={editForm.company_size} onChange={(e) => setEditForm({ ...editForm, company_size: e.target.value })} className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200">
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Company Size</label>
+                    <select value={editForm.company_size} onChange={(e) => setEditForm({ ...editForm, company_size: e.target.value })} className="input-field">
                       <option value="">Select size</option>
                       <option value="1-10">1-10</option>
                       <option value="11-50">11-50</option>
@@ -552,32 +550,32 @@ export default function ProfilePage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Phone</label>
-                    <input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} placeholder="+91 ..." className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Phone</label>
+                    <input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} placeholder="+91 ..." className="input-field" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Registration / License No.</label>
-                    <input value={editForm.registration_number} onChange={(e) => setEditForm({ ...editForm, registration_number: e.target.value })} placeholder="e.g. CIN/GSTIN/Trade Lic." className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Registration / License No.</label>
+                    <input value={editForm.registration_number} onChange={(e) => setEditForm({ ...editForm, registration_number: e.target.value })} placeholder="e.g. CIN/GSTIN/Trade Lic." className="input-field" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Website</label>
-                    <input value={editForm.website} onChange={(e) => setEditForm({ ...editForm, website: e.target.value })} placeholder="https://..." className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Website</label>
+                    <input value={editForm.website} onChange={(e) => setEditForm({ ...editForm, website: e.target.value })} placeholder="https://..." className="input-field" />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Specialties</label>
-                    <input value={editForm.specialties_text} onChange={(e) => setEditForm({ ...editForm, specialties_text: e.target.value })} placeholder="e.g. IT Services, Cloud Computing, Cybersecurity (comma separated)" className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
-                    <p className="text-xs text-slate-400 mt-1">Separate multiple specialties with commas</p>
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Specialties</label>
+                    <input value={editForm.specialties_text} onChange={(e) => setEditForm({ ...editForm, specialties_text: e.target.value })} placeholder="e.g. IT Services, Cloud Computing, Cybersecurity (comma separated)" className="input-field" />
+                    <p className="text-xs text-[var(--muted)] mt-1">Separate multiple specialties with commas</p>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">About / Description</label>
-                    <textarea value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} rows={4} placeholder="Tell others about your company, what you do, your mission..." className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200" />
+                    <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">About / Description</label>
+                    <textarea value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} rows={4} placeholder="Tell others about your company, what you do, your mission..." className="input-field" />
                   </div>
                 </div>
                 <div className="mt-6 flex items-center gap-3">
-                  <button onClick={handleSave} disabled={saving} className="bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-all duration-200 hover:scale-[1.02] shadow-md shadow-blue-700/20">
+                  <button onClick={handleSave} disabled={saving} className="btn-primary px-6 py-2.5 text-sm font-semibold">
                     {saving ? "Saving..." : "Save Changes"}
                   </button>
-                  {saving && <span className="text-sm text-slate-400">Updating profile...</span>}
+                  {saving && <span className="text-sm text-[var(--muted)]">Updating profile...</span>}
                 </div>
               </div>
             </div>
@@ -587,35 +585,35 @@ export default function ProfilePage() {
         {/* Right Sidebar */}
         <div className="space-y-6">
           {/* Quick Stats Card */}
-          <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Profile Stats</h3>
+          <div className="card">
+            <h3 className="text-sm font-bold text-[var(--foreground)] uppercase tracking-wider mb-4">Profile Stats</h3>
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Rating</span>
+                <span className="text-sm text-[var(--muted)]">Rating</span>
                 <div className="flex items-center gap-1">
                   <span className="text-yellow-500">★</span>
-                  <span className="text-sm font-bold text-slate-900">{avgRating.toFixed(1)}</span>
+                  <span className="text-sm font-bold text-[var(--foreground)]">{avgRating.toFixed(1)}</span>
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Reviews</span>
-                <span className="text-sm font-bold text-slate-900">{reviews.length}</span>
+                <span className="text-sm text-[var(--muted)]">Reviews</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{reviews.length}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Followers</span>
-                <span className="text-sm font-bold text-slate-900">{profile.followers?.length || 0}</span>
+                <span className="text-sm text-[var(--muted)]">Followers</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{profile.followers?.length || 0}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Posts</span>
-                <span className="text-sm font-bold text-slate-900">{posts.length}</span>
+                <span className="text-sm text-[var(--muted)]">Posts</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{posts.length}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Contracts</span>
-                <span className="text-sm font-bold text-slate-900">{contracts.length}</span>
+                <span className="text-sm text-[var(--muted)]">Contracts</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{contracts.length}</span>
               </div>
-              <div className="h-px bg-slate-100 my-1" />
+              <div className="h-px bg-[var(--divider)] my-1" />
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Status</span>
+                <span className="text-sm text-[var(--muted)]">Status</span>
                 <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full ${profile.verified ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"}`}>
                   {profile.verified ? "✓ Verified" : "○ Unverified"}
                 </span>
@@ -647,23 +645,23 @@ export default function ProfilePage() {
 
           {/* Recent Reviews Sidebar */}
           {reviews.length > 0 && activeSection !== "reviews" && (
-            <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
+            <div className="card !border-[var(--divider)]">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Recent Reviews</h3>
-                <button onClick={() => setActiveSection("reviews")} className="text-xs text-blue-600 hover:text-blue-700 font-medium">View all</button>
+                <h3 className="text-sm font-bold text-[var(--foreground)] uppercase tracking-wider">Recent Reviews</h3>
+                <button onClick={() => setActiveSection("reviews")} className="text-xs text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium">View all</button>
               </div>
               <div className="space-y-3">
                 {reviews.slice(0, 3).map((r) => (
-                  <div key={r.review_id} className="border-b border-slate-100 last:border-0 pb-3 last:pb-0">
+                  <div key={r.review_id} className="border-b border-[var(--divider)] last:border-0 pb-3 last:pb-0">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-slate-700 truncate">{r.reviewer_name || "Anonymous"}</span>
+                      <span className="text-xs font-semibold text-[var(--foreground)] truncate">{r.reviewer_name || "Anonymous"}</span>
                       <div className="flex gap-0.5">
                         {[1, 2, 3, 4, 5].map(s => (
                           <span key={s} className={`text-xs ${s <= r.rating ? "text-yellow-400" : "text-slate-200"}`}>★</span>
                         ))}
                       </div>
                     </div>
-                    <p className="text-xs text-slate-500 line-clamp-2">{r.comment}</p>
+                    <p className="text-xs text-[var(--muted)] line-clamp-2">{r.comment}</p>
                   </div>
                 ))}
               </div>
@@ -671,9 +669,9 @@ export default function ProfilePage() {
           )}
 
           {/* Member Since */}
-          <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">Member Since</h3>
-            <p className="text-sm text-slate-600">
+          <div className="card">
+            <h3 className="text-sm font-bold text-[var(--foreground)] uppercase tracking-wider mb-3">Member Since</h3>
+            <p className="text-sm text-[var(--muted)]">
               {profile.created_at ? new Date(profile.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" }) : "Unknown"}
             </p>
           </div>

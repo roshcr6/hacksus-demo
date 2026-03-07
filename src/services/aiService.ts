@@ -14,9 +14,13 @@ export interface ProposalInput {
   contract_title: string;
   contract_description: string;
   contract_budget: string;
+  contract_deadline?: string;
+  contract_certifications?: string;
+  vendor_name: string;
   vendor_price: string;
   vendor_timeline: string;
   vendor_experience: string;
+  proposal_data?: string;
 }
 
 export async function generateRFP(input: RFPInput): Promise<string> {
@@ -30,29 +34,134 @@ export async function generateRFP(input: RFPInput): Promise<string> {
   return data.rfp;
 }
 
+// ─── Agent 2 (Scorer) output types ──────────────────────────────
+
+export interface CriterionScore {
+  score: number;
+  reason: string;
+}
+
 export interface ProposalAnalysis {
-  vendor_score: number;
+  vendor_name: string;
+  overall_score: number;
+  independent_recommendation: string;
+  criterion_scores: {
+    technical_fit: CriterionScore;
+    cost_efficiency: CriterionScore;
+    relevant_experience: CriterionScore;
+    timeline_fit: CriterionScore;
+    compliance_completeness: CriterionScore;
+  };
+  strengths: string[];
+  weaknesses: string[];
   risk_flags: string[];
-  recommendation: string;
   analysis_summary: string;
-  breakdown: {
-    technical_fit: number;
-    cost_efficiency: number;
-    experience: number;
-    timeline: number;
-    compliance: number;
+}
+
+// ─── Agent 3 (Judge) output types ──────────────────────────────
+
+export interface VendorRanking {
+  vendor_name: string;
+  final_score: number;
+  comparative_recommendation: string;
+  strengths: string[];
+  weaknesses: string[];
+  why: string;
+}
+
+export interface OtherVendorSnapshot {
+  vendor_name: string;
+  label: string;
+  score: number;
+  note: string;
+}
+
+export interface JudgeResult {
+  comparative_analysis: {
+    best_vendor: string;
+    selection_summary: string;
+    ranking: VendorRanking[];
+  };
+  final_recommendation_view: {
+    recommended_vendor: string;
+    headline: string;
+    summary: string;
+    why_this_vendor_won: string[];
+    key_tradeoffs: string[];
+    other_vendors_snapshot: OtherVendorSnapshot[];
   };
 }
 
-export async function analyzeProposal(input: ProposalInput): Promise<ProposalAnalysis> {
+export interface FullPipelineResult {
+  vendor_scores: ProposalAnalysis[];
+  judge: JudgeResult | null;
+  rfp_extract: string;
+  vendor_extracts: Record<string, string>;
+}
+
+// ─── score_single: Agent 1 + Agent 2 for one vendor ────────
+
+export async function analyzeProposal(input: ProposalInput): Promise<{ analysis: ProposalAnalysis; rfp_extract: string; vendor_extract: string }> {
   const res = await fetch(`${AI_API_BASE}/analyze-proposal`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ mode: "score_single", ...input }),
   });
-  if (!res.ok) throw new Error("Failed to analyze proposal");
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => null);
+    throw new Error(errBody?.error || "Failed to analyze proposal");
+  }
+  return await res.json();
+}
+
+// ─── judge: Agent 3 to compare all scored vendors ──────────
+
+export async function judgeVendors(rfpExtract: string, vendorScores: ProposalAnalysis[]): Promise<JudgeResult> {
+  const res = await fetch(`${AI_API_BASE}/analyze-proposal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "judge", rfp_extract: rfpExtract, vendor_scores: vendorScores }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => null);
+    throw new Error(errBody?.error || "Failed to judge vendors");
+  }
   const data = await res.json();
-  return data.analysis;
+  return data.judge;
+}
+
+// ─── full_pipeline: Agent 1 + 2 + 3 for all vendors ───────
+
+export interface VendorInput {
+  vendor_name: string;
+  price: string;
+  timeline: string;
+  experience: string;
+  proposal_data?: string;
+}
+
+export async function runFullPipeline(
+  contract: { title: string; description: string; budget: string; deadline?: string; certifications?: string },
+  vendors: VendorInput[]
+): Promise<FullPipelineResult> {
+  const res = await fetch(`${AI_API_BASE}/analyze-proposal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode: "full_pipeline",
+      contract_title: contract.title,
+      contract_description: contract.description,
+      contract_budget: contract.budget,
+      contract_deadline: contract.deadline,
+      contract_certifications: contract.certifications,
+      vendors,
+    }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => null);
+    throw new Error(errBody?.error || "Failed to run full pipeline");
+  }
+  return await res.json();
 }
 
 // ─── Multi-Agentic Proposal Generator ────────────────────────────

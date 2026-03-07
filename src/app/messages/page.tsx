@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, query, where, onSnapshot, or, getDocs } from "firebase/firestore";
+import { collection, query, where, onSnapshot, or, doc, getDoc } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from "next/navigation";
 import MessageBox from "@/components/MessageBox";
 
 interface Conversation {
@@ -13,7 +14,8 @@ interface Conversation {
 }
 
 export default function MessagesPage() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedUser, setSelectedUser] = useState<{ id: string; name: string } | null>(null);
   const [newRecipient, setNewRecipient] = useState("");
@@ -48,8 +50,8 @@ export default function MessagesPage() {
           });
         const lastMsg = userMsgs[0];
         // Get user name from users collection
-        const userSnap = await getDocs(query(collection(db, "users"), where("__name__", "==", uid)));
-        const userName = userSnap.docs[0]?.data()?.company_name || "Unknown";
+        const userSnap = await getDoc(doc(db, "users", uid));
+        const userName = userSnap.exists() ? (userSnap.data()?.company_name || "Unknown") : "Unknown";
         convos.push({
           userId: uid,
           userName,
@@ -68,7 +70,11 @@ export default function MessagesPage() {
     return () => unsub();
   }, []);
 
-  if (!user) return <div className="text-center py-20 text-slate-400">Please sign in to view messages.</div>;
+  useEffect(() => {
+    if (!loading && !user) router.push("/login");
+  }, [user, loading, router]);
+
+  if (!user) return <div className="min-h-[60vh] flex items-center justify-center"><div className="w-8 h-8 border-3 border-[var(--primary)] border-t-transparent rounded-full animate-spin" /></div>;
 
   const filteredUsers = allUsers.filter(
     (u) => u.id !== user.uid && u.company_name?.toLowerCase().includes(newRecipient.toLowerCase())
@@ -76,26 +82,26 @@ export default function MessagesPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-slate-900 mb-6">Messages</h1>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <h1 className="text-2xl font-semibold text-[var(--foreground)] mb-6">Messages</h1>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Conversations List */}
-        <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm">
-          <div className="p-4 border-b border-slate-200/60 flex justify-between items-center">
-            <h2 className="font-semibold text-slate-900">Conversations</h2>
+        <div className="card !p-0 overflow-hidden">
+          <div className="p-4 border-b border-[var(--divider)] flex justify-between items-center">
+            <h2 className="font-semibold text-[var(--foreground)]">Conversations</h2>
             <button
               onClick={() => setShowNewChat(!showNewChat)}
-              className="text-blue-600 text-sm hover:text-blue-700 font-medium transition-colors duration-200"
+              className="text-[var(--primary)] text-sm hover:underline font-medium"
             >
               + New
             </button>
           </div>
           {showNewChat && (
-            <div className="p-3 border-b border-slate-200/60">
+            <div className="p-3 border-b border-[var(--divider)]">
               <input
                 value={newRecipient}
                 onChange={(e) => setNewRecipient(e.target.value)}
                 placeholder="Search companies..."
-                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400 transition-all duration-200"
+                className="input-field w-full"
               />
               {newRecipient && (
                 <div className="mt-2 max-h-32 overflow-y-auto">
@@ -107,7 +113,7 @@ export default function MessagesPage() {
                         setShowNewChat(false);
                         setNewRecipient("");
                       }}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50 rounded-lg transition-colors duration-200"
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--surface)] rounded-lg transition-colors"
                     >
                       {u.company_name}
                     </button>
@@ -116,21 +122,21 @@ export default function MessagesPage() {
               )}
             </div>
           )}
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[var(--divider)]">
             {conversations.map((c) => (
               <button
                 key={c.userId}
                 onClick={() => setSelectedUser({ id: c.userId, name: c.userName })}
-                className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors duration-200 ${
-                  selectedUser?.id === c.userId ? "bg-blue-50" : ""
+                className={`w-full text-left px-4 py-3 hover:bg-[var(--surface)] transition-colors ${
+                  selectedUser?.id === c.userId ? "bg-[var(--surface)]" : ""
                 }`}
               >
-                <p className="font-medium text-slate-900 text-sm">{c.userName}</p>
-                <p className="text-xs text-slate-400 truncate">{c.lastMessage}</p>
+                <p className="font-medium text-[var(--foreground)] text-sm">{c.userName}</p>
+                <p className="text-xs text-[var(--muted)] truncate">{c.lastMessage}</p>
               </button>
             ))}
             {conversations.length === 0 && !showNewChat && (
-              <p className="px-4 py-6 text-sm text-slate-400 text-center">No conversations yet.</p>
+              <p className="px-4 py-6 text-sm text-[var(--muted)] text-center">No conversations yet.</p>
             )}
           </div>
         </div>

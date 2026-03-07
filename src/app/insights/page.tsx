@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { addDoc, collection, serverTimestamp, query, where, onSnapshot, updateDoc, doc, Timestamp } from "firebase/firestore";
+import { useEffect, useState, useCallback } from "react";
+import { collection, query, where, onSnapshot, updateDoc, doc, Timestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import { useRouter } from "next/navigation";
-import { generateRFP, analyzeProposal, ProposalAnalysis } from "@/services/aiService";
+import { runFullPipeline, ProposalAnalysis, JudgeResult, FullPipelineResult } from "@/services/aiService";
+import RfpChatbot from "@/components/RfpChatbot";
+import { generateProposalPDF } from "@/services/pdfGenerator";
+import { saveRfpDraft } from "@/services/rfpContracts";
 import Link from "next/link";
 
 function normalizeDoc(data: any): any {
@@ -23,30 +25,37 @@ function normalizeDoc(data: any): any {
 
 export default function PostContractPage() {
   const { user, profile } = useAuth();
-  const router = useRouter();
   const [mainTab, setMainTab] = useState<"generate" | "blank" | "responses">("generate");
-  const [rfpMode, setRfpMode] = useState<"form" | "upload">("form");
-  const [form, setForm] = useState({
-    project_title: "",
-    description: "",
-    budget: "",
-    deadline: "",
-    industry: "",
-    required_certifications: "",
-    mission_objective: "",
-  });
-  const [rfpDocument, setRfpDocument] = useState("");
-  const [rfpFileName, setRfpFileName] = useState("");
-  const [generating, setGenerating] = useState(false);
-  const [publishing, setPublishing] = useState(false);
 
   // Vendor Responses state
   const [myContracts, setMyContracts] = useState<any[]>([]);
   const [allProposals, setAllProposals] = useState<any[]>([]);
   const [selectedContract, setSelectedContract] = useState<string | null>(null);
   const [analyses, setAnalyses] = useState<Record<string, ProposalAnalysis>>({});
+  const [judgeResult, setJudgeResult] = useState<JudgeResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [analysisProgress, setAnalysisProgress] = useState<string>("");
   const [loadingResponses, setLoadingResponses] = useState(true);
+
+  // Save generated RFP as draft
+  const handleSaveRfp = useCallback(async (data: {
+    result: { sections: Record<string, string>; sectionLabels: Record<string, string>; metadata: { organization_name: string; project_title: string; category: string; date: string }; qa: { overallScore: number }; template: string };
+    pdfBase64: string;
+  }) => {
+    if (!user) throw new Error("You must be logged in to save");
+    await saveRfpDraft({
+      userId: user.uid,
+      userName: profile?.company_name || "Unknown",
+      projectTitle: data.result.metadata.project_title,
+      organizationName: data.result.metadata.organization_name,
+      category: data.result.metadata.category,
+      template: data.result.template,
+      qaScore: data.result.qa.overallScore,
+      sections: data.result.sections,
+      sectionLabels: data.result.sectionLabels,
+      pdfBase64: data.pdfBase64,
+    });
+  }, [user, profile]);
 
   // Fetch user's contracts
   useEffect(() => {
@@ -77,90 +86,54 @@ export default function PostContractPage() {
     return () => unsub();
   }, [selectedContract]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
-
-  const handleGenerateRFP = async () => {
-    setGenerating(true);
-    try {
-      const rfp = await generateRFP(form);
-      setRfpDocument(rfp);
-    } catch {
-      alert("Failed to generate RFP. Make sure your API key is configured.");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleRfpFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 500_000) { alert("RFP file must be under 500 KB."); return; }
-    setRfpFileName(file.name);
-    if (file.type === "text/plain" || file.name.endsWith(".txt")) {
-      const text = await file.text();
-      setRfpDocument(text);
-    } else {
-      const reader = new FileReader();
-      reader.onload = () => setRfpDocument(reader.result as string);
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handlePublish = async () => {
-    if (!user || !form.project_title.trim()) return;
-    setPublishing(true);
-    try {
-      const docRef = await addDoc(collection(db, "contracts"), {
-        title: form.project_title,
-        description: form.description,
-        budget: form.budget,
-        deadline: form.deadline,
-        industry: form.industry,
-        required_certifications: form.required_certifications,
-        mission_objective: form.mission_objective,
-        rfp_document: rfpDocument,
-        rfp_file_name: rfpFileName,
-        posted_by: user.uid,
-        posted_by_name: profile?.company_name || "Unknown",
-        poster_verified: profile?.verified || false,
-        created_at: serverTimestamp(),
-        status: "open",
-      });
-      router.push(`/contracts/${docRef.id}`);
-    } catch {
-      alert("Failed to publish contract.");
-    } finally {
-      setPublishing(false);
-    }
-  };
-
   const runAIAnalysis = async () => {
     const contract = myContracts.find((c) => c.contract_id === selectedContract);
     if (!contract || allProposals.length === 0) return;
     setAnalyzing(true);
-    const newAnalyses: Record<string, ProposalAnalysis> = {};
-    for (const p of allProposals) {
-      try {
-        const analysis = await analyzeProposal({
-          contract_title: contract.title,
-          contract_description: contract.description,
-          contract_budget: contract.budget,
-          vendor_price: p.price,
-          vendor_timeline: p.timeline,
-          vendor_experience: p.experience,
-        });
-        newAnalyses[p.proposal_id] = analysis;
-        await updateDoc(doc(db, "proposals", p.proposal_id), {
-          ai_score: analysis.vendor_score,
-          risk_level: analysis.risk_flags.length > 0 ? "High" : "Low",
-        });
-      } catch (err: any) {
-        console.error("Failed to analyze proposal", p.proposal_id, err?.message || err);
+    setAnalysisProgress(`Agent 1 + 2: Processing ${allProposals.length} vendor(s)...`);
+    try {
+      const vendors = allProposals.map((p: any) => ({
+        vendor_name: p.vendor_name,
+        price: p.price,
+        timeline: p.timeline,
+        experience: p.experience,
+        proposal_data: p.proposal_data,
+      }));
+
+      const result: FullPipelineResult = await runFullPipeline(
+        {
+          title: contract.title,
+          description: contract.description,
+          budget: contract.budget,
+          deadline: contract.deadline,
+          certifications: contract.required_certifications,
+        },
+        vendors
+      );
+
+      const newAnalyses: Record<string, ProposalAnalysis> = {};
+      for (let i = 0; i < allProposals.length; i++) {
+        const p = allProposals[i];
+        const score = result.vendor_scores[i];
+        if (score) {
+          newAnalyses[p.proposal_id] = score;
+          await updateDoc(doc(db, "proposals", p.proposal_id), {
+            ai_score: score.overall_score,
+            risk_level: score.risk_flags.length > 0 ? "High" : "Low",
+          });
+        }
       }
+      setAnalyses(newAnalyses);
+      if (result.judge) {
+        setJudgeResult(result.judge);
+        setAnalysisProgress("Agent 3 (Judge): Comparative analysis complete!");
+      } else {
+        setAnalysisProgress("Scoring complete");
+      }
+    } catch (err: any) {
+      console.error("Pipeline error:", err?.message || err);
+      setAnalysisProgress(`Error: ${err?.message || err}`);
     }
-    setAnalyses(newAnalyses);
     setAnalyzing(false);
   };
 
@@ -168,43 +141,43 @@ export default function PostContractPage() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          <div className="w-16 h-16 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg className="w-8 h-8 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
           </div>
-          <p className="text-slate-500 font-medium">Please sign in to post a contract</p>
+          <p className="text-[var(--muted)] font-medium">Please sign in to post a contract</p>
         </div>
       </div>
     );
   }
 
   const sortedProposals = [...allProposals].sort((a, b) => {
-    const sA = analyses[a.proposal_id]?.vendor_score ?? a.ai_score ?? 0;
-    const sB = analyses[b.proposal_id]?.vendor_score ?? b.ai_score ?? 0;
+    const sA = analyses[a.proposal_id]?.overall_score ?? a.ai_score ?? 0;
+    const sB = analyses[b.proposal_id]?.overall_score ?? b.ai_score ?? 0;
     return sB - sA;
   });
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       <div className="mb-8">
-        <h1 className="text-2xl font-bold text-slate-900">Post a Contract / RFP</h1>
-        <p className="text-sm text-slate-500 mt-1">Create contracts, manage RFPs, and review vendor proposals.</p>
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">Post a Contract / RFP</h1>
+        <p className="text-sm text-[var(--muted)] mt-1">Create contracts, manage RFPs, and review vendor proposals.</p>
       </div>
 
       {/* Main 3 Tabs */}
-      <div className="flex border-b border-slate-200/60 mb-6">
-        <button onClick={() => setMainTab("generate")} className={`px-6 py-3 text-sm font-medium transition-all ${mainTab === "generate" ? "text-blue-700 border-b-2 border-blue-700" : "text-slate-500 hover:text-slate-700"}`}>
+      <div className="flex border-b border-[var(--divider)] mb-6">
+        <button onClick={() => setMainTab("generate")} className={`tab-btn ${mainTab === "generate" ? "active" : ""}`}>
           <span className="flex items-center gap-2">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             Generate RFP
           </span>
         </button>
-        <button onClick={() => setMainTab("blank")} className={`px-6 py-3 text-sm font-medium transition-all ${mainTab === "blank" ? "text-blue-700 border-b-2 border-blue-700" : "text-slate-500 hover:text-slate-700"}`}>
+        <button onClick={() => setMainTab("blank")} className={`tab-btn ${mainTab === "blank" ? "active" : ""}`}>
           <span className="flex items-center gap-2">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
             My Contracts
           </span>
         </button>
-        <button onClick={() => setMainTab("responses")} className={`px-6 py-3 text-sm font-medium transition-all ${mainTab === "responses" ? "text-blue-700 border-b-2 border-blue-700" : "text-slate-500 hover:text-slate-700"}`}>
+        <button onClick={() => setMainTab("responses")} className={`tab-btn ${mainTab === "responses" ? "active" : ""}`}>
           <span className="flex items-center gap-2">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             Vendor Responses
@@ -214,134 +187,33 @@ export default function PostContractPage() {
 
       {/* ─── TAB 1: Generate RFP ─── */}
       {mainTab === "generate" && (
-        <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden">
-          {/* Sub-tabs: Form / Upload */}
-          <div className="flex border-b border-slate-200/60">
-            <button onClick={() => setRfpMode("form")} className={`flex-1 px-6 py-3.5 text-sm font-medium text-center transition-all ${rfpMode === "form" ? "text-blue-700 border-b-2 border-blue-700 bg-blue-50/40" : "text-slate-500 hover:text-slate-700"}`}>
-              <span className="mr-2">📝</span>Create with Form
-            </button>
-            <button onClick={() => setRfpMode("upload")} className={`flex-1 px-6 py-3.5 text-sm font-medium text-center transition-all ${rfpMode === "upload" ? "text-blue-700 border-b-2 border-blue-700 bg-blue-50/40" : "text-slate-500 hover:text-slate-700"}`}>
-              <span className="mr-2">📤</span>Upload RFP Document
-            </button>
-          </div>
-
-          <div className="p-6 sm:p-8 space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Project Title <span className="text-red-400">*</span></label>
-              <input name="project_title" value={form.project_title} onChange={handleChange} placeholder="e.g., Enterprise Cloud Migration" className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Description <span className="text-red-400">*</span></label>
-              <textarea name="description" value={form.description} onChange={handleChange} rows={3} placeholder="Brief overview of what you need..." className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Budget ($)</label>
-                <input name="budget" value={form.budget} onChange={handleChange} placeholder="e.g., 50000" className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Deadline</label>
-                <input name="deadline" type="date" value={form.deadline} onChange={handleChange} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Industry</label>
-                <input name="industry" value={form.industry} onChange={handleChange} placeholder="e.g., Technology" className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Required Certifications</label>
-                <input name="required_certifications" value={form.required_certifications} onChange={handleChange} placeholder="e.g., ISO 27001, SOC2" className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-              </div>
-            </div>
-
-            {rfpMode === "form" && (
-              <div className="space-y-5 pt-2">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Mission Objective <span className="text-red-400">*</span></label>
-                  <textarea name="mission_objective" value={form.mission_objective} onChange={handleChange} rows={4} placeholder="Describe in detail what you need accomplished, key requirements, success criteria..." className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-                </div>
-                <button onClick={handleGenerateRFP} disabled={generating || !form.mission_objective.trim()} className="inline-flex items-center gap-2 bg-violet-600 text-white px-6 py-2.5 rounded-lg text-sm font-semibold hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
-                  {generating ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating...</> : <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Generate RFP with AI</>}
-                </button>
-                {rfpDocument && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Generated RFP Document</label>
-                    <textarea value={rfpDocument} onChange={(e) => setRfpDocument(e.target.value)} rows={16} className="w-full border border-slate-200 rounded-lg px-4 py-3 text-sm font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all" />
-                    <p className="text-xs text-slate-400 mt-1.5">You can edit the generated RFP above before publishing.</p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {rfpMode === "upload" && (
-              <div className="space-y-5 pt-2">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-3">Upload your RFP document</label>
-                  <label className="group flex flex-col items-center justify-center w-full h-44 border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl cursor-pointer transition-all">
-                    <input type="file" accept=".pdf,.doc,.docx,.txt" onChange={handleRfpFileUpload} className="hidden" />
-                    {rfpFileName ? (
-                      <div className="text-center">
-                        <div className="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-                          <svg className="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
-                        </div>
-                        <p className="text-sm font-medium text-slate-700">{rfpFileName}</p>
-                        <p className="text-xs text-slate-400 mt-1">Click to replace</p>
-                      </div>
-                    ) : (
-                      <div className="text-center">
-                        <svg className="w-10 h-10 text-slate-400 mx-auto mb-2 group-hover:text-blue-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                        <p className="text-sm font-medium text-slate-600">Click to upload RFP document</p>
-                        <p className="text-xs text-slate-400 mt-1">PDF, DOC, TXT up to 500 KB</p>
-                      </div>
-                    )}
-                  </label>
-                </div>
-                {rfpDocument && (
-                  <div className="bg-slate-50 rounded-lg border border-slate-200 p-4">
-                    <p className="text-xs font-medium text-slate-500 mb-2">RFP Preview</p>
-                    <div className="text-sm text-slate-600 whitespace-pre-wrap max-h-60 overflow-y-auto font-mono">
-                      {rfpDocument.startsWith("data:") ? "(Binary document attached)" : rfpDocument.slice(0, 2000)}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="pt-6 border-t border-slate-200/60 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <p className="text-xs text-slate-400">Once published, vendors can view and submit their proposals.</p>
-              <button onClick={handlePublish} disabled={publishing || !form.project_title.trim()} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-700 text-white px-8 py-3 rounded-lg text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-all shadow-sm">
-                {publishing ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Publishing...</> : "Publish Contract"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <RfpChatbot onSave={user ? handleSaveRfp : undefined} />
       )}
 
       {/* ─── TAB 2: My Contracts (blank/overview) ─── */}
       {mainTab === "blank" && (
-        <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden">
+        <div className="card !p-0 overflow-hidden">
           <div className="p-6 sm:p-8">
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">My Contracts</h2>
+            <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4">My Contracts</h2>
             {loadingResponses ? (
-              <p className="text-sm text-slate-400 text-center py-10">Loading...</p>
+              <p className="text-sm text-[var(--muted)] text-center py-10">Loading...</p>
             ) : myContracts.length === 0 ? (
               <div className="text-center py-12">
-                <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-                  <svg className="w-7 h-7 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <div className="w-14 h-14 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-7 h-7 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 </div>
-                <p className="text-sm text-slate-500 mb-1">You haven&apos;t posted any contracts yet.</p>
-                <p className="text-xs text-slate-400">Go to the &quot;Generate RFP&quot; tab to create your first contract.</p>
+                <p className="text-sm text-[var(--muted)] mb-1">You haven&apos;t posted any contracts yet.</p>
+                <p className="text-xs text-[var(--muted)]">Go to the &quot;Generate RFP&quot; tab to create your first contract.</p>
               </div>
             ) : (
               <div className="space-y-3">
                 {myContracts.map((c) => (
-                  <Link key={c.contract_id} href={`/contracts/${c.contract_id}`} className="flex items-center justify-between p-4 border border-slate-200/60 rounded-xl hover:bg-slate-50 transition-all group">
+                  <Link key={c.contract_id} href={`/contracts/${c.contract_id}`} className="flex items-center justify-between p-4 border border-[var(--divider)] rounded-xl hover:bg-[var(--surface)] transition-all group">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-slate-900 group-hover:text-blue-700 transition-colors truncate">{c.title}</p>
-                      <p className="text-xs text-slate-400 mt-0.5">{c.industry || "General"} · Budget: ${c.budget || "N/A"} · {c.created_at}</p>
+                      <p className="font-medium text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors truncate">{c.title}</p>
+                      <p className="text-xs text-[var(--muted)] mt-0.5">{c.industry || "General"} · Budget: ${c.budget || "N/A"} · {c.created_at}</p>
                     </div>
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ml-3 shrink-0 ${c.status === "open" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
+                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ml-3 shrink-0 ${c.status === "open" ? "badge-open" : "badge-closed"}`}>
                       {c.status}
                     </span>
                   </Link>
@@ -357,9 +229,9 @@ export default function PostContractPage() {
         <div className="space-y-6">
           {/* Contract selector */}
           {myContracts.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-5">
-              <label className="block text-sm font-medium text-slate-700 mb-2">Select Contract</label>
-              <select value={selectedContract || ""} onChange={(e) => { setSelectedContract(e.target.value); setAnalyses({}); }} className="w-full border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 transition-all">
+            <div className="card p-5">
+              <label className="block text-sm font-medium text-[var(--foreground)] mb-2">Select Contract</label>
+              <select value={selectedContract || ""} onChange={(e) => { setSelectedContract(e.target.value); setAnalyses({}); }} className="input-field">
                 {myContracts.map((c) => (
                   <option key={c.contract_id} value={c.contract_id}>{c.title} ({c.status})</option>
                 ))}
@@ -367,99 +239,245 @@ export default function PostContractPage() {
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden">
+          <div className="card !p-0 overflow-hidden">
             <div className="p-6 sm:p-8">
               {loadingResponses ? (
-                <p className="text-sm text-slate-400 text-center py-10">Loading...</p>
+                <p className="text-sm text-[var(--muted)] text-center py-10">Loading...</p>
               ) : myContracts.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-                    <svg className="w-7 h-7 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                  <div className="w-14 h-14 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-3">
+                    <svg className="w-7 h-7 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                   </div>
-                  <p className="text-sm text-slate-500">No contracts yet. Post a contract first to receive vendor proposals.</p>
+                  <p className="text-sm text-[var(--muted)]">No contracts yet. Post a contract first to receive vendor proposals.</p>
                 </div>
               ) : allProposals.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-                    <svg className="w-7 h-7 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+                  <div className="w-14 h-14 bg-[var(--surface)] rounded-full flex items-center justify-center mx-auto mb-3">
+                    <svg className="w-7 h-7 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
                   </div>
-                  <p className="text-sm text-slate-500">No proposals received for this contract yet.</p>
+                  <p className="text-sm text-[var(--muted)]">No proposals received for this contract yet.</p>
                 </div>
               ) : (
                 <div className="space-y-5">
                   <div className="flex items-center justify-between">
-                    <p className="text-sm text-slate-500">{allProposals.length} proposal{allProposals.length !== 1 ? "s" : ""} received</p>
-                    <button onClick={runAIAnalysis} disabled={analyzing} className="inline-flex items-center gap-2 bg-violet-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
+                    <div>
+                      <p className="text-sm text-[var(--muted)]">{allProposals.length} proposal{allProposals.length !== 1 ? "s" : ""} received</p>
+                      {analysisProgress && <p className="text-xs text-violet-600 mt-1">{analysisProgress}</p>}
+                    </div>
+                    <button onClick={runAIAnalysis} disabled={analyzing} className="inline-flex items-center gap-2 bg-violet-600 text-white px-5 py-2 rounded-full text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
                       {analyzing ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Analyzing...</> : <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Run AI Analysis</>}
                     </button>
                   </div>
 
-                  {/* Best Vendor Highlight */}
-                  {sortedProposals.length > 0 && (analyses[sortedProposals[0].proposal_id] || sortedProposals[0].ai_score) && (
-                    <div className="bg-emerald-50 border border-emerald-200/60 rounded-xl p-5">
-                      <p className="text-sm font-semibold text-emerald-800 mb-1">Recommended Vendor</p>
-                      <p className="text-emerald-700 font-medium">{sortedProposals[0].vendor_name}</p>
-                      <p className="text-sm text-emerald-600">
-                        Score: {analyses[sortedProposals[0].proposal_id]?.vendor_score ?? sortedProposals[0].ai_score}/100 · Price: ${sortedProposals[0].price} · Timeline: {sortedProposals[0].timeline}
-                      </p>
-                      {analyses[sortedProposals[0].proposal_id]?.recommendation && (
-                        <p className="text-sm text-emerald-600 mt-1">{analyses[sortedProposals[0].proposal_id].recommendation}</p>
+                  {/* Judge Recommendation */}
+                  {judgeResult?.final_recommendation_view && (
+                    <div className="bg-emerald-50 border border-emerald-200/60 rounded-xl p-5 space-y-3">
+                      <div className="flex items-center gap-2 mb-1">
+                        <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <p className="text-sm font-bold text-emerald-800">AI Judge Recommendation</p>
+                      </div>
+                      <p className="text-lg font-semibold text-emerald-700">{judgeResult.final_recommendation_view.recommended_vendor}</p>
+                      <p className="text-sm font-medium text-emerald-800">{judgeResult.final_recommendation_view.headline}</p>
+                      <p className="text-sm text-emerald-700">{judgeResult.final_recommendation_view.summary}</p>
+                      {judgeResult.final_recommendation_view.why_this_vendor_won?.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-emerald-800 mb-1">Why this vendor won:</p>
+                          <ul className="text-xs text-emerald-700 list-disc list-inside space-y-0.5">
+                            {judgeResult.final_recommendation_view.why_this_vendor_won.map((r: string, i: number) => <li key={i}>{r}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {judgeResult.final_recommendation_view.key_tradeoffs?.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-amber-700 mb-1">Key tradeoffs:</p>
+                          <ul className="text-xs text-amber-600 list-disc list-inside space-y-0.5">
+                            {judgeResult.final_recommendation_view.key_tradeoffs.map((t: string, i: number) => <li key={i}>{t}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {judgeResult.final_recommendation_view.other_vendors_snapshot?.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-emerald-200/60">
+                          <p className="text-xs font-semibold text-slate-600 mb-2">Other Vendors</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {judgeResult.final_recommendation_view.other_vendors_snapshot.map((v: any, i: number) => (
+                              <div key={i} className="bg-white/60 rounded-lg p-2.5 border border-slate-200/40">
+                                <div className="flex justify-between items-center mb-0.5">
+                                  <p className="text-xs font-medium text-slate-700">{v.vendor_name}</p>
+                                  <span className={`text-xs font-bold ${v.score >= 70 ? "text-emerald-600" : v.score >= 50 ? "text-amber-600" : "text-red-600"}`}>{v.score}</span>
+                                </div>
+                                <p className="text-xs text-slate-500">{v.label}</p>
+                                <p className="text-xs text-slate-500 mt-0.5">{v.note}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
                   )}
 
-                  {/* Proposals List */}
+                  {/* Comparative Ranking */}
+                  {judgeResult?.comparative_analysis && (
+                    <details className="group">
+                      <summary className="text-sm text-violet-600 hover:text-violet-700 cursor-pointer font-medium flex items-center gap-1.5">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                        View Comparative Ranking
+                      </summary>
+                      <div className="mt-3 space-y-2">
+                        <p className="text-sm text-[var(--muted)]">{judgeResult.comparative_analysis.selection_summary}</p>
+                        {judgeResult.comparative_analysis.ranking?.map((r: any, i: number) => (
+                          <div key={i} className={`border rounded-lg p-3 ${i === 0 ? "border-emerald-300 bg-emerald-50/50" : "border-[var(--divider)]"}`}>
+                            <div className="flex justify-between items-center mb-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-[var(--muted)]">#{i + 1}</span>
+                                <p className="text-sm font-semibold text-[var(--foreground)]">{r.vendor_name}</p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                  r.comparative_recommendation === "Best Fit" ? "bg-emerald-100 text-emerald-700" :
+                                  r.comparative_recommendation === "Strong Candidate" ? "bg-blue-100 text-blue-700" :
+                                  r.comparative_recommendation === "Qualified but Weaker Fit" ? "bg-amber-100 text-amber-700" :
+                                  r.comparative_recommendation === "High Risk" ? "bg-red-100 text-red-700" :
+                                  "bg-slate-100 text-slate-600"
+                                }`}>{r.comparative_recommendation}</span>
+                                <span className={`text-sm font-bold ${r.final_score >= 70 ? "text-emerald-600" : r.final_score >= 50 ? "text-amber-600" : "text-red-600"}`}>{r.final_score}</span>
+                              </div>
+                            </div>
+                            <p className="text-xs text-[var(--muted)]">{r.why}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+
+                  {/* Fallback: no Judge yet */}
+                  {!judgeResult && sortedProposals.length > 0 && analyses[sortedProposals[0].proposal_id] && (
+                    <div className="bg-emerald-50 border border-emerald-200/60 rounded-xl p-5">
+                      <p className="text-sm font-semibold text-emerald-800 mb-1">Top Scored Vendor</p>
+                      <p className="text-emerald-700 font-medium">{sortedProposals[0].vendor_name}</p>
+                      <p className="text-sm text-emerald-600">
+                        Score: {analyses[sortedProposals[0].proposal_id]?.overall_score}/100 · {analyses[sortedProposals[0].proposal_id]?.independent_recommendation}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Proposal Cards */}
                   {sortedProposals.map((p, idx) => {
                     const analysis = analyses[p.proposal_id];
-                    const score = analysis?.vendor_score ?? p.ai_score;
+                    const score = analysis?.overall_score ?? p.ai_score;
                     const risk = analysis?.risk_flags?.length ? "High" : p.risk_level || "Pending";
                     return (
-                      <div key={p.proposal_id} className={`border border-slate-200/60 rounded-xl p-5 ${idx === 0 && score ? "ring-2 ring-emerald-200" : ""}`}>
+                      <div key={p.proposal_id} className={`border border-[var(--divider)] rounded-xl p-5 ${idx === 0 && score ? "ring-2 ring-emerald-200" : ""}`}>
                         <div className="flex justify-between items-start mb-2">
                           <div>
-                            <p className="font-semibold text-slate-900">{p.vendor_name}</p>
-                            <p className="text-xs text-slate-400">{p.proposal_type === "generated" ? "Generated proposal" : "Uploaded proposal"} · {p.created_at}</p>
+                            <p className="font-semibold text-[var(--foreground)]">{p.vendor_name}</p>
+                            <p className="text-xs text-[var(--muted)]">{p.proposal_type === "generated" ? "Generated proposal" : "Uploaded proposal"} · {p.created_at}</p>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${risk === "Low" ? "bg-emerald-50 text-emerald-700" : risk === "High" ? "bg-red-50 text-red-600" : "bg-slate-100 text-slate-400"}`}>{risk}</span>
+                            {analysis?.independent_recommendation && (
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                analysis.independent_recommendation === "Strongly Recommended" ? "bg-emerald-100 text-emerald-700" :
+                                analysis.independent_recommendation === "Recommended" ? "bg-blue-100 text-blue-700" :
+                                analysis.independent_recommendation === "Consider" ? "bg-amber-100 text-amber-700" :
+                                analysis.independent_recommendation === "Risky" ? "bg-red-100 text-red-600" :
+                                "bg-slate-100 text-slate-500"
+                              }`}>{analysis.independent_recommendation}</span>
+                            )}
+                            <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${risk === "Low" ? "badge-open" : risk === "High" ? "badge-closed" : "bg-[var(--surface)] text-[var(--muted)]"}`}>{risk}</span>
                             {score != null && (
                               <span className={`text-sm font-bold ${score >= 70 ? "text-emerald-600" : score >= 50 ? "text-amber-600" : "text-red-600"}`}>{score}/100</span>
                             )}
                           </div>
                         </div>
-                        <div className="flex gap-4 text-sm text-slate-500 mb-2">
-                          <span>Price: <span className="font-medium text-slate-700">${p.price}</span></span>
-                          <span>Timeline: <span className="font-medium text-slate-700">{p.timeline}</span></span>
+                        <div className="flex gap-4 text-sm text-[var(--muted)] mb-2">
+                          <span>Price: <span className="font-medium text-[var(--foreground)]">${p.price}</span></span>
+                          <span>Timeline: <span className="font-medium text-[var(--foreground)]">{p.timeline}</span></span>
                         </div>
-                        {p.experience && <p className="text-sm text-slate-500 leading-relaxed mb-3">{p.experience}</p>}
+                        {p.experience && <p className="text-sm text-[var(--muted)] leading-relaxed mb-3">{p.experience}</p>}
 
-                        {p.proposal_file && (
+                        {p.proposal_data && (
+                          <div className="space-y-2">
+                            <button
+                              onClick={() => {
+                                try {
+                                  const data = JSON.parse(p.proposal_data);
+                                  const pdfDoc = generateProposalPDF(data);
+                                  const blob = pdfDoc.output("blob");
+                                  const url = URL.createObjectURL(blob);
+                                  window.open(url, "_blank");
+                                  setTimeout(() => URL.revokeObjectURL(url), 30000);
+                                } catch (e) { console.error("PDF generation failed:", e); alert("Failed to generate PDF."); }
+                              }}
+                              className="inline-flex items-center gap-1.5 text-sm text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                              View PDF
+                            </button>
+                            <button
+                              onClick={() => {
+                                try {
+                                  const data = JSON.parse(p.proposal_data);
+                                  const pdfDoc = generateProposalPDF(data);
+                                  pdfDoc.save(p.proposal_file_name || "proposal.pdf");
+                                } catch (e) { console.error("PDF download failed:", e); alert("Failed to download PDF."); }
+                              }}
+                              className="inline-flex items-center gap-1.5 text-sm text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium ml-4"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                              Download PDF
+                            </button>
+                          </div>
+                        )}
+
+                        {!p.proposal_data && p.proposal_file && (
                           <details className="group">
-                            <summary className="text-sm text-blue-600 hover:text-blue-700 cursor-pointer font-medium">View Proposal Document</summary>
-                            <div className="mt-2 bg-slate-50 rounded-lg p-4 text-sm text-slate-600 whitespace-pre-wrap font-mono max-h-60 overflow-y-auto border border-slate-200/60">
-                              {p.proposal_file.startsWith("data:") ? (
-                                <a href={p.proposal_file} download={p.proposal_file_name || "proposal"} className="text-blue-600 hover:underline">Download Document</a>
-                              ) : (
-                                p.proposal_file
-                              )}
+                            <summary className="text-sm text-[var(--primary)] hover:text-[var(--primary-hover)] cursor-pointer font-medium">View Proposal Document</summary>
+                            <div className="mt-2 bg-[var(--surface)] rounded-lg p-4 text-sm text-[var(--foreground)] whitespace-pre-wrap font-mono max-h-60 overflow-y-auto border border-[var(--divider)]">
+                              {p.proposal_file}
                             </div>
                           </details>
                         )}
 
                         {analysis && (
-                          <div className="mt-3 pt-3 border-t border-slate-100">
-                            <p className="text-sm text-slate-500 mb-2">{analysis.analysis_summary}</p>
+                          <div className="mt-3 pt-3 border-t border-[var(--divider)]">
+                            <p className="text-sm text-[var(--muted)] mb-2">{analysis.analysis_summary}</p>
                             <div className="grid grid-cols-5 gap-2 text-xs">
-                              <div className="bg-blue-50 rounded-lg p-2 text-center"><p className="text-slate-400">Technical</p><p className="font-bold text-blue-600">{analysis.breakdown.technical_fit}%</p></div>
-                              <div className="bg-green-50 rounded-lg p-2 text-center"><p className="text-slate-400">Cost</p><p className="font-bold text-green-600">{analysis.breakdown.cost_efficiency}%</p></div>
-                              <div className="bg-purple-50 rounded-lg p-2 text-center"><p className="text-slate-400">Experience</p><p className="font-bold text-purple-600">{analysis.breakdown.experience}%</p></div>
-                              <div className="bg-yellow-50 rounded-lg p-2 text-center"><p className="text-slate-400">Timeline</p><p className="font-bold text-yellow-600">{analysis.breakdown.timeline}%</p></div>
-                              <div className="bg-red-50 rounded-lg p-2 text-center"><p className="text-slate-400">Compliance</p><p className="font-bold text-red-600">{analysis.breakdown.compliance}%</p></div>
+                              <div className="bg-blue-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Technical</p><p className="font-bold text-blue-600">{analysis.criterion_scores?.technical_fit?.score ?? "–"}%</p></div>
+                              <div className="bg-green-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Cost</p><p className="font-bold text-green-600">{analysis.criterion_scores?.cost_efficiency?.score ?? "–"}%</p></div>
+                              <div className="bg-purple-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Experience</p><p className="font-bold text-purple-600">{analysis.criterion_scores?.relevant_experience?.score ?? "–"}%</p></div>
+                              <div className="bg-yellow-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Timeline</p><p className="font-bold text-yellow-600">{analysis.criterion_scores?.timeline_fit?.score ?? "–"}%</p></div>
+                              <div className="bg-red-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Compliance</p><p className="font-bold text-red-600">{analysis.criterion_scores?.compliance_completeness?.score ?? "–"}%</p></div>
                             </div>
-                            {analysis.risk_flags.length > 0 && (
+                            <details className="mt-2 group">
+                              <summary className="text-xs text-violet-600 cursor-pointer font-medium">View detailed reasons</summary>
+                              <div className="mt-2 space-y-1.5 text-xs text-[var(--muted)]">
+                                {analysis.criterion_scores && Object.entries(analysis.criterion_scores).map(([key, val]: [string, any]) => (
+                                  <div key={key} className="bg-[var(--surface)] rounded-lg p-2">
+                                    <p className="font-medium text-[var(--foreground)] capitalize">{key.replace(/_/g, " ")}: {val?.score ?? "–"}/100</p>
+                                    <p>{val?.reason}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            </details>
+                            {(analysis.strengths?.length > 0 || analysis.weaknesses?.length > 0) && (
+                              <div className="grid grid-cols-2 gap-2 mt-2">
+                                {analysis.strengths?.length > 0 && (
+                                  <div>
+                                    <p className="text-xs font-medium text-emerald-700 mb-1">Strengths</p>
+                                    <ul className="text-xs text-emerald-600 list-disc list-inside space-y-0.5">{analysis.strengths.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
+                                  </div>
+                                )}
+                                {analysis.weaknesses?.length > 0 && (
+                                  <div>
+                                    <p className="text-xs font-medium text-amber-700 mb-1">Weaknesses</p>
+                                    <ul className="text-xs text-amber-600 list-disc list-inside space-y-0.5">{analysis.weaknesses.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            {analysis.risk_flags?.length > 0 && (
                               <div className="mt-2">
                                 <p className="text-xs font-medium text-red-600">Risk Flags:</p>
-                                <ul className="text-xs text-red-500 list-disc list-inside">{analysis.risk_flags.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                                <ul className="text-xs text-red-500 list-disc list-inside">{analysis.risk_flags.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
                               </div>
                             )}
                           </div>

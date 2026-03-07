@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { collection, query, where, orderBy, onSnapshot, doc, updateDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 
 function toDate(value: any): Date | null {
@@ -24,7 +25,8 @@ interface Notification {
 }
 
 export default function NotificationsPage() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   useEffect(() => {
@@ -69,7 +71,11 @@ export default function NotificationsPage() {
     }
   };
 
-  if (!user) return <div className="text-center py-20 text-slate-400">Please sign in to view notifications.</div>;
+  useEffect(() => {
+    if (!loading && !user) router.push("/login");
+  }, [user, loading, router]);
+
+  if (!user) return <div className="min-h-[60vh] flex items-center justify-center"><div className="w-8 h-8 border-3 border-[var(--primary)] border-t-transparent rounded-full animate-spin" /></div>;
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -77,11 +83,11 @@ export default function NotificationsPage() {
     <div className="max-w-3xl mx-auto px-4 py-8">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Notifications</h1>
-          {unreadCount > 0 && <p className="text-sm text-slate-400">{unreadCount} unread</p>}
+          <h1 className="text-2xl font-semibold text-[var(--foreground)]">Notifications</h1>
+          {unreadCount > 0 && <p className="text-sm text-[var(--muted)]">{unreadCount} unread</p>}
         </div>
         {unreadCount > 0 && (
-          <button onClick={markAllAsRead} className="text-sm text-blue-600 hover:text-blue-700 font-medium transition-colors duration-200">
+          <button onClick={markAllAsRead} className="text-sm text-[var(--primary)] hover:underline font-medium">
             Mark all as read
           </button>
         )}
@@ -91,22 +97,22 @@ export default function NotificationsPage() {
           <div
             key={n.notification_id}
             onClick={() => !n.read && markAsRead(n.notification_id)}
-            className={`bg-white rounded-xl border px-5 py-4 flex items-start space-x-3 cursor-pointer transition-all duration-200 shadow-sm hover:shadow-md ${
-              n.read ? "border-slate-200/60" : "border-blue-200 bg-blue-50/50"
+            className={`card flex items-start gap-3 cursor-pointer hover:shadow-md transition-shadow ${
+              !n.read ? "!border-[var(--primary)] !bg-[var(--surface)]" : ""
             }`}
           >
             <span className="text-xl mt-0.5">{getIcon(n.type)}</span>
             <div className="flex-1">
-              <p className={`text-sm ${n.read ? "text-slate-500" : "text-slate-900 font-medium"}`}>{n.message}</p>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className={`text-sm ${n.read ? "text-[var(--muted)]" : "text-[var(--foreground)] font-medium"}`}>{n.message}</p>
+              <p className="text-xs text-[var(--muted)] mt-1">
                 {toDate(n.timestamp) ? formatDistanceToNow(toDate(n.timestamp)!, { addSuffix: true }) : ""}
               </p>
             </div>
-            {!n.read && <span className="w-2 h-2 bg-blue-600 rounded-full mt-2" />}
+            {!n.read && <span className="w-2 h-2 bg-[var(--primary)] rounded-full mt-2" />}
           </div>
         ))}
         {notifications.length === 0 && (
-          <div className="text-center py-16 text-slate-400">No notifications yet.</div>
+          <div className="text-center py-16 text-[var(--muted)]">No notifications yet.</div>
         )}
       </div>
     </div>
