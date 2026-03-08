@@ -1,0 +1,55 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundcorner 10
+
+title AI Multi-Agent Evaluation Pipeline
+
+start
+
+:Receive Contract RFP + Vendor Proposals;
+
+partition "Agent 1 - EXTRACTOR (Llama 3)" #E3F2FD {
+    :Parse messy RFP text;
+    :Extract clean requirements;
+    :Parse each vendor proposal document;
+    :Output: Clean RFP extract + Vendor extracts;
+}
+
+partition "Agent 2 - SCORER (Llama 3)" #FFF3E0 {
+    :For each vendor independently:;
+    fork
+        :Technical Fit 30%;
+    fork again
+        :Cost Efficiency 20%;
+    fork again
+        :Relevant Experience 20%;
+    fork again
+        :Timeline Fit 15%;
+    fork again
+        :Compliance 15%;
+    end fork
+    :Calculate Overall Score (0-100);
+    :Identify strengths, weaknesses, risk flags;
+    :Output: ProposalAnalysis JSON per vendor;
+}
+
+partition "Agent 3 - JUDGE (Llama 3)" #E8F5E9 {
+    :Compare all vendor scores;
+    :Identify trade-offs;
+    :Rank vendors;
+    :Select best vendor;
+    :Output: JudgeResult (rankings + recommendations);
+}
+
+:Return Final Result;
+note right
+  Best vendor
+  Rankings
+  Trade-off analysis
+end note
+
+stop
+
+@enduml

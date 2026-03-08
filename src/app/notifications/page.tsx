@@ -91,7 +91,7 @@ const ICON_STYLE: Record<string, { iconColor: string; bgColor: string }> = {
   deadline_reminder: { iconColor: "#fbbf24", bgColor: "#2e2408" },
   new_review: { iconColor: "#a78bfa", bgColor: "#1e1640" },
 };
-const DEFAULT_ICON_STYLE = { iconColor: "#8FABD4", bgColor: "#E5E2D8" };
+const DEFAULT_ICON_STYLE = { iconColor: "#333333", bgColor: "#E5E2D8" };
 
 const DEFAULT_ICON = {
   icon: (
@@ -286,7 +286,7 @@ export default function NotificationsPage() {
     return (
       <div>
         <div className="px-6 py-3 flex items-center gap-3" style={{ background: "#EFECE3" }}>
-          <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#8FABD4" }}>{label}</span>
+          <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "#333333" }}>{label}</span>
           <div className="flex-1 h-px" style={{ background: "#E5E2D8" }} />
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md" style={{ color: "#444444", background: "#E5E2D8" }}>{items.length}</span>
         </div>
@@ -305,7 +305,7 @@ export default function NotificationsPage() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-bold tracking-tight" style={{ color: "#000000" }}>Notifications</h1>
-              <p className="text-sm mt-1" style={{ color: "#8FABD4" }}>
+              <p className="text-sm mt-1" style={{ color: "#333333" }}>
                 {notifications.length === 0 ? "No notifications" : `${notifications.length} total \u00b7 ${unreadCount} unread`}
               </p>
             </div>
@@ -331,18 +331,18 @@ export default function NotificationsPage() {
               onClick={() => setFilter(tab.key)}
               className="px-5 py-2.5 text-sm font-medium rounded-lg transition-all"
               style={{
-                color: filter === tab.key ? "#000000" : "#8FABD4",
+                color: filter === tab.key ? "#000000" : "#333333",
                 background: filter === tab.key ? "#E5E2D8" : "transparent",
                 border: filter === tab.key ? "1px solid #D4D1C8" : "1px solid transparent",
               }}
               onMouseEnter={(e) => { if (filter !== tab.key) { e.currentTarget.style.background = "#E5E2D8"; e.currentTarget.style.color = "#000000"; } }}
-              onMouseLeave={(e) => { if (filter !== tab.key) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#8FABD4"; } }}
+              onMouseLeave={(e) => { if (filter !== tab.key) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#333333"; } }}
             >
               {tab.label}
               {tab.count !== undefined && tab.count > 0 && (
                 <span className="ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{
                   background: filter === tab.key ? "#000000" : "#E5E2D8",
-                  color: filter === tab.key ? "#EFECE3" : "#8FABD4",
+                  color: filter === tab.key ? "#EFECE3" : "#333333",
                 }}>
                   {tab.count}
                 </span>
@@ -363,7 +363,7 @@ export default function NotificationsPage() {
               <p className="font-semibold text-lg" style={{ color: "#f1f5f9" }}>
                 {filter === "unread" ? "All caught up!" : "No notifications yet"}
               </p>
-              <p className="text-sm mt-2 max-w-sm mx-auto" style={{ color: "#8FABD4" }}>
+              <p className="text-sm mt-2 max-w-sm mx-auto" style={{ color: "#333333" }}>
                 {filter === "unread"
                   ? "You have no unread notifications."
                   : "When someone interacts with your posts or contracts, you\u2019ll see it here."}

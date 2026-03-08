@@ -19,7 +19,7 @@
   --primary-glow: rgba(74, 112, 169, 0.05);
   --accent: #8FABD4;
   --accent-light: rgba(143, 171, 212, 0.12);
-  --muted: #8FABD4;
+  --muted: #333333;
   --surface: #E5E2D8;
   --surface-hover: #DDD9CF;
   --divider: #D4D1C8;
@@ -51,7 +51,7 @@ body {
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #B8B5AC; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #8FABD4; }
+::-webkit-scrollbar-thumb:hover { background: #555555; }
 
 /* ─── Selection ─── */
 ::selection { background: var(--primary-light); color: var(--foreground); }

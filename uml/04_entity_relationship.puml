@@ -1,0 +1,105 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam linetype ortho
+
+title Data Model - Entity Relationships
+
+entity "User" as USER {
+    * id : string <<PK>>
+    --
+    company_name : string
+    email : string
+    industry : string
+    location : string
+    website : string
+    description : string
+    rating : number
+    followers : string[]
+    verified : boolean
+    profile_image : string
+    banner_image : string
+    founded_year : string
+    company_size : string
+    specialties : string[]
+    phone : string
+    registration_number : string
+}
+
+entity "Contract" as CONTRACT {
+    * contract_id : string <<PK>>
+    --
+    title : string
+    description : string
+    budget : string
+    deadline : string
+    status : open / closed / pending
+    posted_by : string <<FK>>
+    rfp_document : string
+    industry : string
+}
+
+entity "Proposal" as PROPOSAL {
+    * proposal_id : string <<PK>>
+    --
+    contract_id : string <<FK>>
+    vendor_id : string <<FK>>
+    vendor_name : string
+    price : string
+    timeline : string
+    experience : string
+    proposal_data : string
+    status : submitted / scored / selected
+}
+
+entity "Post" as POST {
+    * post_id : string <<PK>>
+    --
+    user_id : string <<FK>>
+    text : string
+    created_at : timestamp
+    reactions : map
+    mentions : string[]
+    image_url : string
+}
+
+entity "Message" as MESSAGE {
+    * message_id : string <<PK>>
+    --
+    sender_id : string <<FK>>
+    receiver_id : string <<FK>>
+    text : string
+    timestamp : timestamp
+}
+
+entity "Notification" as NOTIFICATION {
+    * notification_id : string <<PK>>
+    --
+    user_id : string <<FK>>
+    type : new_proposal / mention / contract / message
+    message : string
+    read : boolean
+    timestamp : timestamp
+}
+
+entity "Review" as REVIEW {
+    * review_id : string <<PK>>
+    --
+    company_id : string <<FK>>
+    reviewer_id : string <<FK>>
+    rating : number
+    comment : string
+    timestamp : timestamp
+}
+
+USER ||--o{ POST : "creates"
+USER ||--o{ CONTRACT : "posts"
+USER ||--o{ PROPOSAL : "submits"
+USER ||--o{ MESSAGE : "sends"
+USER ||--o{ NOTIFICATION : "receives"
+USER ||--o{ REVIEW : "writes"
+CONTRACT ||--o{ PROPOSAL : "has"
+USER }o--o{ USER : "follows"
+
+@enduml

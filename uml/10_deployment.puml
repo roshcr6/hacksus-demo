@@ -1,0 +1,44 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundcorner 10
+
+title Deployment Architecture
+
+node "Browser" as BROWSER #E3F2FD {
+    component "React 19 SPA" as SPA
+}
+
+node "Next.js 16 Server (Turbopack)" as NEXTJS #FFFDE7 {
+    component "Server Components" as SSR
+    component "Client Components" as CSR
+    component "API Routes" as APIR
+}
+
+cloud "Firebase Cloud" as FIREBASE #FCE4EC {
+    component "Auth Service" as FA
+    database "Firestore" as FD
+    database "Cloud Storage" as FS
+}
+
+node "Local AI Server" as LOCAL #E8F5E9 {
+    component "Ollama\nLlama3 Mistral Phi" as OLL
+}
+
+cloud "Google Cloud" as GCLOUD #F3E5F5 {
+    component "Gemini 2.0 Flash" as GEM
+}
+
+node "SMTP Server" as SMTP #EFEBE9 {
+    component "Nodemailer" as NM
+}
+
+BROWSER --> NEXTJS : HTTPS
+CSR --> FIREBASE : WebSocket (real-time)
+APIR --> LOCAL : HTTP (localhost:11434)
+APIR --> GCLOUD : HTTPS (API key)
+APIR --> SMTP : SMTP
+
+@enduml

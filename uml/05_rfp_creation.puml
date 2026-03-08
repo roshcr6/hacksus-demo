@@ -1,0 +1,26 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+title RFP Creation Flow
+
+actor "Contract Owner" as Owner
+participant "New Contract Page" as Form
+participant "aiService" as AI
+participant "API generate-rfp" as API
+participant "Ollama (Llama 3)" as LLM
+database "Firestore contracts" as DB
+
+Owner -> Form : Fill project details\n(title, budget, deadline, industry)
+Form -> AI : generateRFP(input)
+AI -> API : POST request
+API -> LLM : Prompt: Write RFP document
+LLM --> API : RFP markdown text
+API --> AI : rfp string
+AI --> Form : Display generated RFP
+Owner -> Form : Review and Publish
+Form -> DB : addDoc("contracts", data)
+DB --> Form : Contract live
+
+@enduml

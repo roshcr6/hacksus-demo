@@ -2,8 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, getDocs, doc, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { db, storage } from "@/services/firebase";
+import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import PostCard from "@/components/PostCard";
 import Link from "next/link";
@@ -132,15 +131,31 @@ export default function HomePage() {
     try {
       const imageUrls: string[] = [];
       for (const file of images) {
-        const storageRef = ref(storage, `posts/${user.uid}/${Date.now()}_${file.name}`);
-        const uploadPromise = uploadBytes(storageRef, file).then(async (snapshot) => {
-          return getDownloadURL(snapshot.ref);
+        // Compress & convert to data URL to avoid Firebase Storage timeout
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new window.Image();
+            img.onload = () => {
+              const canvas = document.createElement("canvas");
+              const MAX = 1200;
+              let w = img.width, h = img.height;
+              if (w > MAX || h > MAX) {
+                if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+                else { w = Math.round(w * MAX / h); h = MAX; }
+              }
+              canvas.width = w;
+              canvas.height = h;
+              canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL("image/jpeg", 0.75));
+            };
+            img.onerror = () => reject(new Error("Failed to process image."));
+            img.src = reader.result as string;
+          };
+          reader.onerror = () => reject(new Error("Failed to read image file."));
+          reader.readAsDataURL(file);
         });
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Image upload timed out. Please try again.")), 30000)
-        );
-        const url = await Promise.race([uploadPromise, timeoutPromise]);
-        imageUrls.push(url);
+        imageUrls.push(dataUrl);
       }
 
       await addDoc(collection(db, "posts"), {

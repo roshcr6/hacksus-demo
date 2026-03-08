@@ -1,0 +1,64 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam packageStyle rectangle
+
+title ProcureLink - System Architecture
+
+package "Client (Browser)" #E3F2FD {
+    component "Next.js App\n(React 19 + TypeScript)" as APP
+    component "AuthContext" as AUTH_CTX
+    component "Navbar" as NAV
+    component "Pages" as PAGES
+    component "Shared Components" as COMPS
+}
+
+package "API Layer (Next.js API Routes)" #FFF3E0 {
+    component "generate-rfp" as GEN_RFP
+    component "parse-rfp" as PARSE_RFP
+    component "analyze-proposal" as ANALYZE
+    component "proposal-chat" as CHAT
+    component "refine-proposal" as REFINE
+    component "rfp generate SSE" as RFP_SSE
+    component "proposals accept" as ACCEPT
+}
+
+package "AI Engine (Multi-Agent)" #E8F5E9 {
+    component "Ollama Local\nLlama3 Mistral Phi" as OLLAMA
+    component "Google Gemini 2.0\nCloud Fallback" as GEMINI
+}
+
+package "Firebase Cloud" #FCE4EC {
+    database "Firebase Auth" as FB_AUTH
+    database "Firestore DB" as FIRESTORE
+    database "Cloud Storage" as FB_STORAGE
+}
+
+component "Nodemailer\nSMTP Email" as EMAIL #F3E5F5
+
+APP --> GEN_RFP : REST
+APP --> PARSE_RFP : REST
+APP --> ANALYZE : REST
+APP --> CHAT : REST
+APP --> REFINE : REST
+APP --> RFP_SSE : SSE stream
+APP --> ACCEPT : REST
+
+APP --> FB_AUTH : Auth
+APP --> FIRESTORE : Read/Write (real-time)
+APP --> FB_STORAGE : Upload
+
+GEN_RFP --> OLLAMA
+PARSE_RFP --> OLLAMA
+ANALYZE --> OLLAMA
+CHAT --> OLLAMA
+REFINE --> OLLAMA
+RFP_SSE --> OLLAMA
+RFP_SSE --> GEMINI : fallback
+ACCEPT --> EMAIL
+
+@enduml

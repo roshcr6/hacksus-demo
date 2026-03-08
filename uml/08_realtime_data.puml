@@ -1,0 +1,44 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundcorner 10
+
+title Real-Time Data Flow (Firestore)
+
+package "Write Operations" #FFF3E0 {
+    component "Create Post" as W1
+    component "Send Message" as W2
+    component "Submit Proposal" as W3
+    component "Follow Company" as W4
+    component "React to Post" as W5
+}
+
+database "Firestore Collections" as FSDB {
+    component "posts" as C1
+    component "messages" as C2
+    component "proposals" as C3
+    component "users" as C4
+    component "notifications" as C5
+}
+
+package "onSnapshot Listeners (Real-Time UI)" #E3F2FD {
+    component "Home Feed" as L1
+    component "Message Chat" as L2
+    component "Notification Bell" as L3
+    component "Profile Updates" as L4
+}
+
+W1 --> C1
+W2 --> C2
+W3 --> C3
+W4 --> C4
+W5 --> C1
+
+C1 ..> L1 : real-time
+C2 ..> L2 : real-time
+C5 ..> L3 : real-time
+C4 ..> L4 : real-time
+
+@enduml

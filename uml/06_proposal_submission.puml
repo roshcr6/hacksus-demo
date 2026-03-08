@@ -1,0 +1,35 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+title Vendor Proposal Submission Flow
+
+actor Vendor
+participant "Apply Page" as Apply
+participant "aiService parseRFP" as Parse
+participant "RfpChatbot" as Chat
+participant "API proposal-chat" as ChatAPI
+participant "Ollama (Llama 3)" as LLM
+participant "pdfGenerator" as PDF
+database "Firestore proposals" as DB
+
+Vendor -> Apply : Click Submit Proposal
+Apply -> Parse : parseRFP(rfp_text)
+Parse --> Apply : RFPAnalysis\n(structured requirements)
+Apply -> Chat : Start interactive interview
+
+loop 15 Proposal Sections
+    Chat -> ChatAPI : proposalChat(messages, section)
+    ChatAPI -> LLM : Guide vendor through section
+    LLM --> ChatAPI : Question or feedback
+    ChatAPI --> Chat : reply, section_index
+    Vendor -> Chat : Answer questions
+end
+
+Chat -> Chat : proposal_ready = true
+Chat -> PDF : generateProposalPDF(data)
+PDF --> Vendor : Download PDF
+Chat -> DB : addDoc("proposals", data)
+
+@enduml

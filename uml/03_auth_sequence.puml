@@ -1,0 +1,31 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+title Authentication Flow
+
+actor User
+participant "Login Page" as Login
+participant "Firebase Auth" as FBAuth
+participant "Firestore" as FS
+participant "AuthContext" as Ctx
+participant "App Pages" as App
+
+User -> Login : Enter email + password
+
+alt Signup
+    Login -> FBAuth : createUserWithEmailAndPassword()
+    FBAuth --> Login : User (UID)
+    Login -> FS : addDoc("users", profile data)
+else Login
+    Login -> FBAuth : signInWithEmailAndPassword()
+    FBAuth --> Login : User (UID)
+end
+
+FBAuth -> Ctx : onAuthStateChanged(user)
+Ctx -> FS : onSnapshot("users/uid")
+FS --> Ctx : UserProfile document
+Ctx --> App : useAuth() provides user + profile
+
+@enduml

@@ -15,6 +15,7 @@ interface Company {
   rating: number;
   followers: string[];
   profile_image: string;
+  banner_image?: string;
   verified?: boolean;
 }
 
@@ -98,13 +99,13 @@ export default function CompaniesPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
                   </svg>
                 </div>
-                <h1 className="text-2xl font-bold text-[#f1f5f9]">Companies</h1>
+                <h1 className="text-2xl font-bold text-[#000000]">Companies</h1>
               </div>
-              <p className="text-sm text-[#8FABD4]">
+              <p className="text-sm text-[#333333]">
                 Discover and connect with {companies.length} {companies.length === 1 ? "company" : "companies"} in the network
               </p>
             </div>
-            <div className="flex items-center gap-2 text-sm text-[#8FABD4]">
+            <div className="flex items-center gap-2 text-sm text-[#333333]">
               <span className="px-3 py-1.5 rounded-lg bg-[#E5E2D8] font-medium">
                 {filtered.length} result{filtered.length !== 1 ? "s" : ""}
               </span>
@@ -243,8 +244,12 @@ export default function CompaniesPage() {
               <Link key={company.id} href={`/companies/${company.id}`} className="block group">
                 <div className="card !p-0 overflow-hidden h-full flex flex-col hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-[var(--primary)]/5 transition-all">
                   {/* Mini Banner */}
-                  <div className={`h-16 bg-gradient-to-r ${getBannerGradient(company.id)} relative`}>
-                    <div className="absolute inset-0 opacity-20" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.3' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='1.5'/%3E%3Ccircle cx='13' cy='13' r='1.5'/%3E%3C/g%3E%3C/svg%3E\")" }} />
+                  <div className={`h-20 relative ${!company.banner_image ? `bg-gradient-to-r ${getBannerGradient(company.id)}` : ''}`}>
+                    {company.banner_image ? (
+                      <img src={company.banner_image} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                    ) : (
+                      <div className="absolute inset-0 opacity-20" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.3' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='1.5'/%3E%3Ccircle cx='13' cy='13' r='1.5'/%3E%3C/g%3E%3C/svg%3E\")" }} />
+                    )}
                   </div>
 
                   {/* Avatar — overlapping banner */}
@@ -344,8 +349,18 @@ export default function CompaniesPage() {
 
             return (
               <Link key={company.id} href={`/companies/${company.id}`} className="block group">
-                <div className="card hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-[var(--primary)]/5 transition-all">
-                  <div className="flex items-start gap-4">
+                <div className="card hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-[var(--primary)]/5 transition-all overflow-hidden p-0">
+                  {/* Mini Banner */}
+                  <div className="w-full h-14 relative">
+                    {company.banner_image ? (
+                      <img src={company.banner_image} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className={`w-full h-full ${getBannerGradient(company.id)}`}>
+                        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle, white 1px, transparent 1px)', backgroundSize: '16px 16px' }} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-start gap-4 p-4 pt-3">
                     {/* Avatar */}
                     <div className="w-14 h-14 shrink-0 rounded-xl bg-[var(--surface)] flex items-center justify-center text-xl font-bold text-[var(--primary)] overflow-hidden group-hover:ring-2 group-hover:ring-[var(--primary)]/20 transition-all">
                       {company.profile_image ? (

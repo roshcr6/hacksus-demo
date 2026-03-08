@@ -1,0 +1,64 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundcorner 10
+
+title ProcureLink - Page and Component Map
+
+package "Root Layout" #E3F2FD {
+    component "AuthProvider" as AP
+    component "Navbar" as NB
+}
+
+package "Pages" #FFFDE7 {
+    component "Home\nSocial Feed" as P_HOME
+    component "Companies\nBrowse Companies" as P_COMP
+    component "Company Detail\nCompany Profile" as P_COMP_ID
+    component "Contracts\nBrowse RFPs" as P_CONTR
+    component "Contract Detail\nRFP Details" as P_CONTR_ID
+    component "Apply\nSubmit Proposal" as P_APPLY
+    component "New Contract\nCreate RFP" as P_NEW
+    component "Messages\nDirect Messaging" as P_MSG
+    component "Notifications\nActivity Alerts" as P_NOTIF
+    component "Insights\nVendor Evaluation" as P_INSIGHTS
+    component "Profile\nEdit Profile" as P_PROF
+    component "Login" as P_LOGIN
+    component "Signup" as P_SIGNUP
+}
+
+package "Shared Components" #E8F5E9 {
+    component "PostCard" as C_POST
+    component "ContractCard" as C_CONTRACT
+    component "MessageBox" as C_MSG
+    component "ProfileHeader" as C_PROFILE
+    component "RfpChatbot" as C_CHATBOT
+}
+
+package "Services" #F3E5F5 {
+    component "firebase.ts" as S_FB
+    component "aiService.ts" as S_AI
+    component "pdfGenerator.ts" as S_PDF
+}
+
+AP --> NB
+AP --> P_HOME
+AP --> P_COMP
+AP --> P_CONTR
+AP --> P_MSG
+
+P_HOME --> C_POST : uses
+P_CONTR --> C_CONTRACT : uses
+P_CONTR_ID --> C_CONTRACT : uses
+P_MSG --> C_MSG : uses
+P_COMP_ID --> C_PROFILE : uses
+P_PROF --> C_PROFILE : uses
+P_APPLY --> C_CHATBOT : uses
+
+P_NEW --> S_AI : generateRFP()
+P_APPLY --> S_AI : parseRFP()\nproposalChat()
+P_INSIGHTS --> S_AI : runFullPipeline()
+P_APPLY --> S_PDF : downloadPDF()
+
+@enduml

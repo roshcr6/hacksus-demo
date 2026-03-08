@@ -1,0 +1,52 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+title Services Layer - Class Diagram
+
+class firebase <<Service>> {
+    + auth : FirebaseAuth
+    + db : Firestore
+    + storage : FirebaseStorage
+}
+
+class aiService <<Service>> {
+    + generateRFP(input) : string
+    + parseRFP(input) : RFPAnalysis
+    + proposalChat(msgs, ctx) : ChatResponse
+    + analyzeProposal(input) : ProposalAnalysis
+    + judgeVendors(rfp, scores) : JudgeResult
+    + runFullPipeline(contract, vendors) : FullPipelineResult
+}
+
+class pdfGenerator <<Service>> {
+    + generateProposalPDF(data, template) : Blob
+    + downloadProposalPDF(data, template) : void
+    + TEMPLATE_OPTIONS : TemplateOption[]
+}
+
+class ollama <<Client>> {
+    + ollamaChat(model, messages) : string
+    + ollamaChatJSON(model, messages) : object
+}
+
+class gemini <<Client>> {
+    + geminiChat(messages, system) : string
+    + geminiChatJSON(messages, system) : object
+}
+
+class AuthContext <<Context>> {
+    + user : FirebaseUser
+    + profile : UserProfile
+    + loading : boolean
+    + useAuth() : AuthState
+}
+
+aiService --> ollama : primary
+aiService --> gemini : fallback
+aiService --> firebase : reads config
+pdfGenerator --> jsPDF : generates
+AuthContext --> firebase : auth + firestore
+
+@enduml
