@@ -22,7 +22,7 @@ const THEMES: Record<TemplateName, { colors: ThemeColors; headerStyle: "gradient
     colors: {
       primary: [37,99,235], primaryDark: [30,64,175], accent: [124,58,237],
       text: [15,23,42], textMuted: [100,116,139], sectionBg: [241,245,249],
-      white: [255,255,255], border: [203,213,225],
+      white: [239,236,227], border: [203,213,225],
       success: [34,197,94], warning: [245,158,11], danger: [239,68,68],
     },
     headerStyle: "gradient",
@@ -31,7 +31,7 @@ const THEMES: Record<TemplateName, { colors: ThemeColors; headerStyle: "gradient
     colors: {
       primary: [6,182,212], primaryDark: [8,145,178], accent: [236,72,153],
       text: [15,23,42], textMuted: [71,85,105], sectionBg: [240,253,250],
-      white: [255,255,255], border: [167,243,208],
+      white: [239,236,227], border: [167,243,208],
       success: [16,185,129], warning: [251,191,36], danger: [244,63,94],
     },
     headerStyle: "sidebar",
@@ -40,7 +40,7 @@ const THEMES: Record<TemplateName, { colors: ThemeColors; headerStyle: "gradient
     colors: {
       primary: [120,53,15], primaryDark: [69,26,3], accent: [161,98,7],
       text: [28,25,23], textMuted: [120,113,108], sectionBg: [250,250,249],
-      white: [255,255,255], border: [214,211,209],
+      white: [239,236,227], border: [214,211,209],
       success: [22,163,74], warning: [202,138,4], danger: [185,28,28],
     },
     headerStyle: "border",
@@ -49,7 +49,7 @@ const THEMES: Record<TemplateName, { colors: ThemeColors; headerStyle: "gradient
     colors: {
       primary: [39,39,42], primaryDark: [24,24,27], accent: [99,102,241],
       text: [24,24,27], textMuted: [113,113,122], sectionBg: [250,250,250],
-      white: [255,255,255], border: [228,228,231],
+      white: [239,236,227], border: [228,228,231],
       success: [34,197,94], warning: [234,179,8], danger: [239,68,68],
     },
     headerStyle: "clean",
@@ -138,7 +138,7 @@ function drawGantt(doc: jsPDF, phases: { label: string; start_week: number; dura
     const bW = Math.max((p.duration_weeks / total) * chartW, 3);
     const c = p.color ? hexRgb(p.color) : hexRgb(PALETTE[i % PALETTE.length]);
     doc.setFillColor(...c); doc.roundedRect(bx, ry + 1.5, bW, rh - 3, 1.5, 1.5, "F");
-    if (bW > 12) { doc.setFontSize(5); doc.setFont("helvetica","bold"); doc.setTextColor(255,255,255); doc.text(`${p.duration_weeks}w`, bx + bW / 2, ry + 5.5, { align: "center" }); }
+    if (bW > 12) { doc.setFontSize(5); doc.setFont("helvetica","bold"); doc.setTextColor(239,236,227); doc.text(`${p.duration_weeks}w`, bx + bW / 2, ry + 5.5, { align: "center" }); }
   });
   return y + phases.length * rh + 8;
 }

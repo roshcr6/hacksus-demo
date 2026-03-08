@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { runGeneratePipeline } from "@/lib/rfp/generate";
 import type { RfpInput } from "@/lib/rfp/config";
 
-export const maxDuration = 1200; // 20 minutes
+export const maxDuration = 1800; // 30 minutes — subsystem LLM calls can add 30-60s each
 
 export async function POST(req: NextRequest) {
   const body: RfpInput = await req.json();
@@ -32,9 +32,24 @@ export async function POST(req: NextRequest) {
         });
 
         // Send result without the large pdfBase64 first, then pdf separately
-        const { pdfBase64, ...rest } = result;
-        send("result", rest);
+        const { pdfBase64, decomposition, ...rest } = result;
+
+        // Strip pdfBase64 from subsystem pdfs for the result event (send separately)
+        const decompMeta = {
+          subsystems: decomposition.subsystems,
+          inferredRequirements: decomposition.inferredRequirements,
+          needsDecomposition: decomposition.needsDecomposition,
+        };
+        send("result", { ...rest, decomposition: decompMeta });
         send("pdf", { pdfBase64 });
+
+        // Send subsystem PDFs individually to avoid huge SSE payloads
+        if (decomposition.needsDecomposition && decomposition.subsystemPdfs.length > 0) {
+          for (const sp of decomposition.subsystemPdfs) {
+            send("subsystem_pdf", { name: sp.name, pdfBase64: sp.pdfBase64 });
+          }
+          send("subsystem_pdfs_done", { count: decomposition.subsystemPdfs.length });
+        }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         console.error("RFP pipeline error:", message);

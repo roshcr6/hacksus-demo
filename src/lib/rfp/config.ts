@@ -170,6 +170,18 @@ export interface QAResult {
   readinessLevel: string;
 }
 
+export interface SubsystemPdf {
+  name: string;
+  pdfBase64: string;
+}
+
+export interface DecompositionData {
+  subsystems: Record<string, string>;
+  inferredRequirements: string[];
+  needsDecomposition: boolean;
+  subsystemPdfs: SubsystemPdf[];
+}
+
 export interface PipelineResult {
   sections: Record<string, string>;
   sectionLabels: Record<string, string>;
@@ -177,7 +189,24 @@ export interface PipelineResult {
   qa: QAResult;
   template: string;
   pdfBase64: string;
+  decomposition: DecompositionData;
 }
+
+/* ─── Subsystem RFP sections (10 per subsystem) ─── */
+export const SUBSYSTEM_SECTIONS = [
+  "executive_summary",
+  "project_overview",
+  "scope_of_work",
+  "technical_requirements",
+  "system_architecture",
+  "deliverables",
+  "implementation_timeline",
+  "vendor_qualifications",
+  "evaluation_criteria",
+  "budget_framework",
+] as const;
+
+export type SubsystemSectionKey = (typeof SUBSYSTEM_SECTIONS)[number];
 
 /* ─── Chatbot question flow (18 questions) ─── */
 export interface RfpQuestion {

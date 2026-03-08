@@ -53,7 +53,7 @@ export default function CompanyProfilePage() {
     return () => { unsub1(); unsub2(); unsub3(); };
   }, [companyId]);
 
-  const isFollowing = user && company?.followers?.includes(user.uid);
+  const isFollowing = user && Array.isArray(company?.followers) && company.followers.includes(user.uid);
 
   const handleFollow = async () => {
     if (!user) return;
@@ -107,16 +107,16 @@ export default function CompanyProfilePage() {
 
   if (loading) return (
     <div className="min-h-[60vh] flex items-center justify-center">
-      <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      <div className="w-8 h-8 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
     </div>
   );
   if (!company) return (
     <div className="min-h-[60vh] flex items-center justify-center">
       <div className="text-center">
-        <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+        <div className="w-16 h-16 bg-[var(--surface)] rounded-2xl flex items-center justify-center mx-auto mb-4">
           <span className="text-2xl">🏢</span>
         </div>
-        <p className="text-slate-500 font-medium">Company not found</p>
+        <p className="text-[var(--muted)] font-medium">Company not found</p>
       </div>
     </div>
   );
@@ -176,7 +176,7 @@ export default function CompanyProfilePage() {
                   <span className="w-1 h-5 bg-[var(--primary)] rounded-full" />
                   Company Details
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {[
                     { label: "Industry", value: company.industry, icon: "🏢" },
                     { label: "Location", value: company.location, icon: "📍" },
@@ -186,14 +186,14 @@ export default function CompanyProfilePage() {
                     { label: "Phone", value: company.phone, icon: "📞" },
                   ].map((item, i) => (
                     item.value ? (
-                      <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-[var(--surface)] border border-[var(--divider)]">
-                        <span className="text-lg mt-0.5">{item.icon}</span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-[var(--muted)] uppercase tracking-wider">{item.label}</p>
+                      <div key={i} className="flex items-start gap-3 p-4 rounded-xl bg-[var(--surface)] border border-[var(--divider)] min-h-[72px]">
+                        <span className="text-lg mt-0.5 shrink-0">{item.icon}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-semibold text-[var(--muted)] uppercase tracking-wider mb-1">{item.label}</p>
                           {item.isLink ? (
                             <a href={item.value.startsWith("http") ? item.value : `https://${item.value}`} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--primary)] hover:underline font-medium truncate block">{item.value}</a>
                           ) : (
-                            <p className="text-sm text-[var(--foreground)] font-medium truncate">{item.value}</p>
+                            <p className="text-sm text-[var(--foreground)] font-semibold break-words line-clamp-2 leading-snug" title={item.value}>{item.value}</p>
                           )}
                         </div>
                       </div>
@@ -255,22 +255,22 @@ export default function CompanyProfilePage() {
                 </h2>
                 <div className="flex flex-col sm:flex-row gap-6">
                   <div className="text-center sm:text-left shrink-0">
-                    <div className="text-5xl font-bold text-slate-900">{avgRating.toFixed(1)}</div>
+                    <div className="text-5xl font-bold text-[var(--foreground)]">{avgRating.toFixed(1)}</div>
                     <div className="flex justify-center sm:justify-start mt-1">
                       {[1, 2, 3, 4, 5].map(s => (
-                        <span key={s} className={`text-xl ${s <= Math.round(avgRating) ? "text-yellow-400" : "text-slate-200"}`}>★</span>
+                        <span key={s} className={`text-xl ${s <= Math.round(avgRating) ? "text-yellow-400" : "text-[var(--muted)]"}`}>★</span>
                       ))}
                     </div>
-                    <p className="text-sm text-slate-400 mt-1">{reviews.length} review{reviews.length !== 1 ? "s" : ""}</p>
+                    <p className="text-sm text-[var(--muted)] mt-1">{reviews.length} review{reviews.length !== 1 ? "s" : ""}</p>
                   </div>
                   <div className="flex-1 space-y-2">
                     {ratingBreakdown.map(({ star, count, pct }) => (
                       <div key={star} className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-500 w-8 text-right">{star}★</span>
-                        <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <span className="text-sm font-medium text-[var(--muted)] w-8 text-right">{star}★</span>
+                        <div className="flex-1 h-2.5 bg-[var(--surface)] rounded-full overflow-hidden">
                           <div className="h-full bg-yellow-400 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="text-sm text-slate-400 w-8">{count}</span>
+                        <span className="text-sm text-[var(--muted)] w-8">{count}</span>
                       </div>
                     ))}
                   </div>
@@ -295,7 +295,7 @@ export default function CompanyProfilePage() {
                             <button
                               key={star}
                               onClick={() => setReviewForm({ ...reviewForm, rating: star })}
-                              className={`text-3xl transition-all hover:scale-110 ${star <= reviewForm.rating ? "text-yellow-400" : "text-slate-200"}`}
+                              className={`text-3xl transition-all hover:scale-110 ${star <= reviewForm.rating ? "text-yellow-400" : "text-[var(--muted)]"}`}
                             >
                               ★
                             </button>
@@ -335,7 +335,7 @@ export default function CompanyProfilePage() {
                 reviews.map((r) => (
                   <div key={r.review_id} className="card hover:shadow-md transition-shadow">
                     <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 bg-[var(--primary)] rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0">
+                      <div className="w-10 h-10 bg-[var(--primary)] rounded-full flex items-center justify-center text-[#EFECE3] text-sm font-bold shrink-0">
                         {(r.reviewer_name || "A").charAt(0)}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -343,13 +343,13 @@ export default function CompanyProfilePage() {
                           <span className="font-semibold text-[var(--foreground)] text-sm">{r.reviewer_name || "Anonymous Company"}</span>
                           <div className="flex items-center gap-0.5">
                             {[1, 2, 3, 4, 5].map(s => (
-                              <span key={s} className={`text-sm ${s <= r.rating ? "text-yellow-400" : "text-slate-200"}`}>★</span>
+                              <span key={s} className={`text-sm ${s <= r.rating ? "text-yellow-400" : "text-[var(--muted)]"}`}>★</span>
                             ))}
                           </div>
                         </div>
-                        <p className="text-sm text-slate-600 leading-relaxed">{r.comment}</p>
+                        <p className="text-sm text-[var(--muted)] leading-relaxed">{r.comment}</p>
                         {r.created_at && (
-                          <p className="text-xs text-slate-400 mt-2">
+                          <p className="text-xs text-[var(--muted)] mt-2">
                             {r.created_at?.toDate ? r.created_at.toDate().toLocaleDateString() : new Date(r.created_at).toLocaleDateString()}
                           </p>
                         )}
@@ -365,36 +365,36 @@ export default function CompanyProfilePage() {
         {/* Right Sidebar */}
         <div className="space-y-6">
           {/* Quick Stats */}
-          <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Company Stats</h3>
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--divider)] p-5 shadow-sm">
+            <h3 className="text-sm font-bold text-[var(--foreground)] uppercase tracking-wider mb-4">Company Stats</h3>
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Rating</span>
+                <span className="text-sm text-[var(--muted)]">Rating</span>
                 <div className="flex items-center gap-1">
                   <span className="text-yellow-500">★</span>
-                  <span className="text-sm font-bold text-slate-900">{avgRating.toFixed(1)}</span>
+                  <span className="text-sm font-bold text-[var(--foreground)]">{avgRating.toFixed(1)}</span>
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Reviews</span>
-                <span className="text-sm font-bold text-slate-900">{reviews.length}</span>
+                <span className="text-sm text-[var(--muted)]">Reviews</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{reviews.length}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Followers</span>
-                <span className="text-sm font-bold text-slate-900">{company.followers?.length || 0}</span>
+                <span className="text-sm text-[var(--muted)]">Followers</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{company.followers?.length || 0}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Posts</span>
-                <span className="text-sm font-bold text-slate-900">{posts.length}</span>
+                <span className="text-sm text-[var(--muted)]">Posts</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{posts.length}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Contracts</span>
-                <span className="text-sm font-bold text-slate-900">{contracts.length}</span>
+                <span className="text-sm text-[var(--muted)]">Contracts</span>
+                <span className="text-sm font-bold text-[var(--foreground)]">{contracts.length}</span>
               </div>
-              <div className="h-px bg-slate-100 my-1" />
+              <div className="h-px bg-[var(--surface)] my-1" />
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Status</span>
-                <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full ${company.verified ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-500"}`}>
+                <span className="text-sm text-[var(--muted)]">Status</span>
+                <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full ${company.verified ? "bg-[var(--success-light)] text-[var(--success)] border border-[var(--success)]/30" : "bg-[var(--surface)] text-[var(--muted)]"}`}>
                   {company.verified ? "✓ Verified" : "Unverified"}
                 </span>
               </div>
@@ -403,23 +403,23 @@ export default function CompanyProfilePage() {
 
           {/* Recent Reviews in sidebar */}
           {reviews.length > 0 && tab !== "reviews" && (
-            <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
+            <div className="bg-[var(--card)] rounded-xl border border-[var(--divider)] p-5 shadow-sm">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Recent Reviews</h3>
-                <button onClick={() => setTab("reviews")} className="text-xs text-blue-600 hover:text-blue-700 font-medium">View all</button>
+                <h3 className="text-sm font-bold text-[var(--foreground)] uppercase tracking-wider">Recent Reviews</h3>
+                <button onClick={() => setTab("reviews")} className="text-xs text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium">View all</button>
               </div>
               <div className="space-y-3">
                 {reviews.slice(0, 3).map((r) => (
-                  <div key={r.review_id} className="border-b border-slate-100 last:border-0 pb-3 last:pb-0">
+                  <div key={r.review_id} className="border-b border-[var(--divider)] last:border-0 pb-3 last:pb-0">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-slate-700 truncate">{r.reviewer_name || "Anonymous"}</span>
+                      <span className="text-xs font-semibold text-[var(--foreground)] truncate">{r.reviewer_name || "Anonymous"}</span>
                       <div className="flex gap-0.5">
                         {[1, 2, 3, 4, 5].map(s => (
-                          <span key={s} className={`text-xs ${s <= r.rating ? "text-yellow-400" : "text-slate-200"}`}>★</span>
+                          <span key={s} className={`text-xs ${s <= r.rating ? "text-yellow-400" : "text-[var(--muted)]"}`}>★</span>
                         ))}
                       </div>
                     </div>
-                    <p className="text-xs text-slate-500 line-clamp-2">{r.comment}</p>
+                    <p className="text-xs text-[var(--muted)] line-clamp-2">{r.comment}</p>
                   </div>
                 ))}
               </div>
@@ -427,9 +427,9 @@ export default function CompanyProfilePage() {
           )}
 
           {/* Member Since */}
-          <div className="bg-white rounded-xl border border-slate-200/60 p-5 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">Member Since</h3>
-            <p className="text-sm text-slate-600">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--divider)] p-5 shadow-sm">
+            <h3 className="text-sm font-bold text-[var(--foreground)] uppercase tracking-wider mb-3">Member Since</h3>
+            <p className="text-sm text-[var(--muted)]">
               {company.created_at ? new Date(company.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long" }) : "Unknown"}
             </p>
           </div>

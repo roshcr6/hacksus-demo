@@ -69,13 +69,13 @@ export default function SignupPage() {
         {/* Logo area */}
         <div className="text-center mb-8">
           <div className="w-14 h-14 bg-[var(--primary)] rounded-lg flex items-center justify-center mx-auto mb-4">
-            <span className="text-white text-2xl font-bold">P</span>
+            <span className="text-[#EFECE3] text-2xl font-bold">P</span>
           </div>
           <h1 className="text-3xl font-semibold text-[var(--foreground)]">Create Account</h1>
           <p className="text-[var(--muted)] text-sm mt-1">Join ProcureNet as a company</p>
         </div>
         <div className="card">
-          {error && <div className="bg-red-50 text-red-700 text-sm p-3 rounded-lg mb-4">{error}</div>}
+          {error && <div className="bg-[var(--danger-light)] text-[var(--danger)] text-sm p-3 rounded-lg mb-4">{error}</div>}
           <form onSubmit={handleSignup} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">Company Name *</label>

@@ -17,67 +17,95 @@ interface ProfileHeaderProps {
   onFollow?: () => void;
   isFollowing?: boolean;
   isOwn?: boolean;
+  onImageUpload?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  uploadingImage?: boolean;
 }
 
 export default function ProfileHeader({
   company_name, industry, location, website, description, rating, followers, profile_image,
   verified, founded_year, company_size, specialties, phone, reviewCount,
-  onFollow, isFollowing, isOwn
+  onFollow, isFollowing, isOwn, onImageUpload, uploadingImage
 }: ProfileHeaderProps) {
   return (
-    <div className="card overflow-hidden !p-0">
+    <div className="rounded-xl overflow-hidden" style={{ background: "#E5E2D8", border: "1px solid #D4D1C8" }}>
       {/* Cover Banner */}
-      <div className="relative h-32 sm:h-48 bg-gradient-to-r from-[#004182] via-[#0a66c2] to-[#0073b1]" />
+      <div className="relative h-32 sm:h-44" style={{ background: "linear-gradient(135deg, #4A70A9 0%, #8FABD4 50%, #4A70A9 100%)" }}>
+        {/* Subtle pattern overlay */}
+        <div className="absolute inset-0" style={{ background: "radial-gradient(circle at 30% 50%, rgba(90, 120, 99, 0.06) 0%, transparent 50%), radial-gradient(circle at 70% 50%, rgba(90, 120, 99, 0.08) 0%, transparent 50%)" }} />
+      </div>
 
       {/* Profile Content */}
       <div className="relative px-6 sm:px-8 pb-6">
-        {/* Avatar — overlaps banner */}
-        <div className="flex flex-col sm:flex-row gap-4 -mt-12 sm:-mt-14">
-          <div className="shrink-0 self-start">
-            <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full border-4 border-white bg-white overflow-hidden shadow-md">
+        {/* Avatar */}
+        <div className="flex flex-col sm:flex-row gap-5 -mt-14 sm:-mt-16">
+          <div className="shrink-0 self-start relative group">
+            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full overflow-hidden" style={{ border: "4px solid #E5E2D8", background: "#D4D1C8" }}>
               {profile_image ? (
                 <img src={profile_image} alt={company_name} className="w-full h-full object-cover" />
               ) : (
-                <div className="w-full h-full bg-[var(--primary)] flex items-center justify-center">
-                  <span className="text-white text-4xl sm:text-5xl font-bold select-none">
+                <div className="w-full h-full flex items-center justify-center" style={{ background: "#D4D1C8" }}>
+                  <span className="text-4xl sm:text-5xl font-bold select-none" style={{ color: "#8FABD4" }}>
                     {company_name?.charAt(0)?.toUpperCase() || "?"}
                   </span>
                 </div>
               )}
             </div>
+            {/* Camera overlay for own profile */}
+            {isOwn && onImageUpload && (
+              <label className="absolute inset-0 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer" style={{ background: "rgba(0,0,0,0.5)" }}>
+                <input type="file" accept="image/*" onChange={onImageUpload} disabled={uploadingImage} className="hidden" />
+                {uploadingImage ? (
+                  <div className="w-6 h-6 border-2 border-[#EFECE3] border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <svg className="w-6 h-6" style={{ color: "#EFECE3" }} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+                  </svg>
+                )}
+              </label>
+            )}
           </div>
 
           {/* Info */}
-          <div className="flex-1 min-w-0 pt-1 sm:pt-6">
+          <div className="flex-1 min-w-0 pt-1 sm:pt-4">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl sm:text-2xl font-semibold text-[var(--foreground)] leading-tight">{company_name || "Unnamed Company"}</h1>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="text-xl sm:text-2xl font-bold leading-tight" style={{ color: "#000000" }}>{company_name || "Unnamed Company"}</h1>
                   {verified && (
-                    <span className="inline-flex items-center gap-1 text-[var(--accent)] text-xs font-semibold shrink-0">
-                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold shrink-0 px-2 py-0.5 rounded-full" style={{ color: "#000000", background: "#E5E2D8" }}>
+                      <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
                       Verified
                     </span>
                   )}
                 </div>
-                <p className="text-[var(--muted)] text-sm mt-0.5">{industry || "Company"}</p>
-                <p className="text-[var(--muted)] text-xs mt-0.5">
-                  {[location, founded_year ? `Est. ${founded_year}` : "", company_size ? `${company_size} employees` : ""].filter(Boolean).join(" · ")}
+                <p className="text-sm mt-1" style={{ color: "#8FABD4" }}>{industry || "Company"}</p>
+                <p className="text-xs mt-1" style={{ color: "#8FABD4" }}>
+                  {[location, founded_year ? `Est. ${founded_year}` : "", company_size ? `${company_size} employees` : ""].filter(Boolean).join(" \u00b7 ")}
                 </p>
-                <p className="text-[var(--primary)] text-sm font-semibold mt-1 hover:underline cursor-pointer">
-                  {followers?.length || 0} followers · {reviewCount ?? 0} reviews
-                </p>
+                <div className="flex items-center gap-4 mt-2">
+                  <span className="text-sm font-semibold" style={{ color: "#444444" }}>{reviewCount ?? 0} <span style={{ color: "#8FABD4", fontWeight: 400 }}>reviews</span></span>
+                  {rating > 0 && <span className="text-sm font-semibold" style={{ color: "#000000" }}>{"★"} {rating.toFixed(1)}</span>}
+                </div>
               </div>
 
               {/* Actions */}
               <div className="flex gap-2 shrink-0">
                 {!isOwn && onFollow && (
-                  <button onClick={onFollow} className={isFollowing ? "btn-outline" : "btn-primary"}>
+                  <button
+                    onClick={onFollow}
+                    className="px-5 py-2 text-sm font-medium rounded-lg transition-all"
+                    style={{
+                      color: isFollowing ? "#8FABD4" : "#EFECE3",
+                      background: isFollowing ? "transparent" : "#000000",
+                      border: isFollowing ? "1px solid #B8B5AC" : "1px solid #000000",
+                    }}
+                  >
                     {isFollowing ? "Following" : "+ Follow"}
                   </button>
                 )}
                 {!isOwn && (
-                  <a href={`/messages?to=${company_name}`} className="btn-outline">Message</a>
+                  <a href={`/messages?to=${company_name}`} className="px-5 py-2 text-sm font-medium rounded-lg transition-all" style={{ color: "#444444", border: "1px solid #B8B5AC" }}>Message</a>
                 )}
               </div>
             </div>
@@ -86,26 +114,22 @@ export default function ProfileHeader({
 
         {/* Description */}
         {description && (
-          <p className="text-[var(--muted)] text-sm leading-relaxed mt-4 border-t border-[var(--divider)] pt-4">{description}</p>
+          <p className="text-sm leading-relaxed mt-5 pt-5" style={{ color: "#444444", borderTop: "1px solid #D4D1C8" }}>{description}</p>
         )}
 
-        {/* Tags */}
+        {/* Info pills */}
         {(website || phone || (specialties && specialties.length > 0)) && (
-          <div className="flex flex-wrap gap-2 mt-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4">
             {website && (
-              <a href={website.startsWith("http") ? website : `https://${website}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary)] bg-[var(--surface)] hover:bg-[#dce8f5] px-3 py-1.5 rounded-full transition-colors">
-                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
-                Website
+              <a href={website.startsWith("http") ? website : `https://${website}`} target="_blank" rel="noopener noreferrer" className="text-sm transition-colors" style={{ color: "#000000" }}>
+                {website.replace(/^https?:\/\//, "")}
               </a>
             )}
             {phone && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] bg-[var(--surface)] px-3 py-1.5 rounded-full">
-                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-                {phone}
-              </span>
+              <span className="text-sm" style={{ color: "#8FABD4" }}>{phone}</span>
             )}
             {(specialties ?? []).slice(0, 5).map((s, i) => (
-              <span key={i} className="inline-flex items-center text-xs font-medium text-[var(--primary)] bg-[var(--surface)] px-3 py-1.5 rounded-full">
+              <span key={i} className="text-xs font-medium px-3 py-1 rounded-full" style={{ color: "#8FABD4", background: "#D4D1C8" }}>
                 {s}
               </span>
             ))}

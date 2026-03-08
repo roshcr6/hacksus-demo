@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { RFP_QUESTIONS, type PipelineProgress, type PipelineResult, type RfpInput } from "@/lib/rfp/config";
+import { RFP_QUESTIONS, type PipelineProgress, type PipelineResult, type RfpInput, type DecompositionData } from "@/lib/rfp/config";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuth } from "@/contexts/AuthContext";
@@ -30,6 +30,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
   const [progress, setProgress] = useState<PipelineProgress | null>(null);
   const [result, setResult] = useState<Omit<PipelineResult, "pdfBase64"> | null>(null);
   const [pdfBase64, setPdfBase64] = useState<string | null>(null);
+  const [decomposition, setDecomposition] = useState<DecompositionData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -92,6 +93,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
     setError(null);
     setResult(null);
     setPdfBase64(null);
+    setDecomposition(null);
     setMessages((prev) => [...prev, { role: "bot", text: "Starting RFP generation pipeline..." }]);
 
     // Build input
@@ -156,8 +158,24 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
               setProgress(data as PipelineProgress);
             } else if (eventType === "result") {
               setResult(data);
+              // Initialize decomposition from result metadata
+              if (data.decomposition?.needsDecomposition) {
+                setDecomposition({
+                  ...data.decomposition,
+                  subsystemPdfs: [],
+                });
+              }
             } else if (eventType === "pdf") {
               setPdfBase64(data.pdfBase64);
+            } else if (eventType === "subsystem_pdf") {
+              // Append each subsystem PDF as it arrives
+              setDecomposition((prev) => {
+                if (!prev) return prev;
+                return {
+                  ...prev,
+                  subsystemPdfs: [...prev.subsystemPdfs, { name: data.name, pdfBase64: data.pdfBase64 }],
+                };
+              });
             } else if (eventType === "error") {
               setError(data.message);
             }
@@ -185,10 +203,24 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${result?.metadata.project_title || "RFP"}.pdf`;
+    a.download = `${result?.metadata.project_title || "RFP"}-Full.pdf`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const downloadSubsystemPdf = useCallback((subsystemName: string) => {
+    if (!decomposition?.subsystemPdfs) return;
+    const pdf = decomposition.subsystemPdfs.find(p => p.name === subsystemName);
+    if (!pdf) return;
+    const bytes = Uint8Array.from(atob(pdf.pdfBase64), (c) => c.charCodeAt(0));
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `RFP-${subsystemName.replace(/\s+/g, "-").toLowerCase()}.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [decomposition]);
 
   const downloadMarkdown = () => {
     if (!result) return;
@@ -208,26 +240,73 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
     if (!result || !user || saving || saved) return;
     setSaving(true);
     try {
-      await addDoc(collection(db, "contracts"), {
-        title: result.metadata.project_title,
-        description: Object.values(result.sections).find(Boolean)?.slice(0, 300) || result.metadata.project_title,
+      const commonFields = {
         budget: answers.budget_framework || "TBD",
         deadline: answers.implementation_timeline || "TBD",
-        status: "draft",
+        status: "draft" as const,
         industry: result.metadata.category,
         posted_by: user.uid,
         posted_by_name: profile?.company_name || user.displayName || user.email || "Unknown",
         poster_verified: profile?.verified || false,
-        rfp_sections: result.sections,
-        rfp_section_labels: result.sectionLabels,
         rfp_metadata: result.metadata,
         rfp_qa: result.qa,
         rfp_template: result.template,
-        rfp_pdf_base64: pdfBase64 || "",
         created_at: serverTimestamp(),
-      });
+      };
+
+      const hasSubsystems = decomposition?.needsDecomposition;
+      const subsystemPdfs = decomposition?.subsystemPdfs || [];
+
+      // Always save the main/combined RFP
+      const saves: Promise<unknown>[] = [
+        addDoc(collection(db, "contracts"), {
+          ...commonFields,
+          title: subsystemPdfs.length > 0
+            ? `${result.metadata.project_title} — Full Combined`
+            : result.metadata.project_title,
+          description: Object.values(result.sections).find(Boolean)?.slice(0, 300) || result.metadata.project_title,
+          rfp_sections: result.sections,
+          rfp_section_labels: result.sectionLabels,
+          rfp_pdf_base64: pdfBase64 || "",
+          rfp_decomposition: hasSubsystems ? {
+            subsystems: decomposition!.subsystems,
+            inferredRequirements: decomposition!.inferredRequirements,
+            needsDecomposition: true,
+          } : null,
+        }),
+      ];
+
+      // Save each subsystem as a separate contract too
+      if (hasSubsystems && subsystemPdfs.length > 0) {
+        for (const sub of subsystemPdfs) {
+          saves.push(
+            addDoc(collection(db, "contracts"), {
+              ...commonFields,
+              title: `${result.metadata.project_title} — ${sub.name}`,
+              description: `Subsystem RFP for "${sub.name}" decomposed from ${result.metadata.project_title}`.slice(0, 300),
+              rfp_sections: result.sections,
+              rfp_section_labels: result.sectionLabels,
+              rfp_pdf_base64: sub.pdfBase64 || "",
+              rfp_decomposition: {
+                subsystems: decomposition!.subsystems,
+                inferredRequirements: decomposition!.inferredRequirements,
+                needsDecomposition: true,
+                subsystemName: sub.name,
+              },
+            })
+          );
+        }
+      }
+
+      await Promise.all(saves);
       setSaved(true);
-      setMessages((prev) => [...prev, { role: "bot", text: "RFP saved to My Contracts! Go to the **My Contracts** tab to approve and publish it." }]);
+
+      if (subsystemPdfs.length > 0) {
+        const total = subsystemPdfs.length + 1;
+        setMessages((prev) => [...prev, { role: "bot", text: `All **${total} RFPs** saved to My Contracts (${subsystemPdfs.length} subsystem${subsystemPdfs.length > 1 ? "s" : ""} + 1 main)! Go to the **My Contracts** tab to manage them.` }]);
+      } else {
+        setMessages((prev) => [...prev, { role: "bot", text: "RFP saved to My Contracts! Go to the **My Contracts** tab to approve and publish it." }]);
+      }
       onSaved?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -246,7 +325,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
       {/* Header */}
       <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--card-border)", display: "flex", alignItems: "center", gap: 10 }}>
         <div style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <svg width="18" height="18" fill="white" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM6 20V4h5v7h7v9H6z" /></svg>
+          <svg width="18" height="18" fill="#EFECE3" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM6 20V4h5v7h7v9H6z" /></svg>
         </div>
         <div>
           <div style={{ fontWeight: 600, fontSize: 15 }}>RFP Generator</div>
@@ -268,7 +347,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
                 padding: "8px 14px",
                 borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
                 background: msg.role === "user" ? "var(--primary)" : "var(--surface)",
-                color: msg.role === "user" ? "white" : "var(--foreground)",
+                color: msg.role === "user" ? "#EFECE3" : "var(--foreground)",
                 fontSize: 14,
                 lineHeight: 1.5,
                 whiteSpace: "pre-wrap",
@@ -287,7 +366,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
               <span style={{ fontWeight: 600 }}>{progress.stage}</span>
               <span style={{ color: "var(--muted)" }}>{progress.percent}%</span>
             </div>
-            <div style={{ height: 6, borderRadius: 3, background: "#e5e7eb", overflow: "hidden" }}>
+            <div style={{ height: 6, borderRadius: 3, background: "var(--surface-hover)", overflow: "hidden" }}>
               <div
                 style={{
                   height: "100%",
@@ -304,7 +383,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
 
         {/* Error display */}
         {error && (
-          <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: 12, marginTop: 8, color: "#dc2626", fontSize: 13 }}>
+          <div style={{ background: "var(--danger-light)", border: "1px solid var(--danger)", borderRadius: 8, padding: 12, marginTop: 8, color: "var(--danger)", fontSize: 13 }}>
             {error}
           </div>
         )}
@@ -318,9 +397,9 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
                 <div
                   style={{
                     width: 48, height: 48, borderRadius: "50%",
-                    background: result.qa.overallScore >= 70 ? "var(--accent)" : result.qa.overallScore >= 40 ? "#d97706" : "#dc2626",
+                    background: result.qa.overallScore >= 70 ? "var(--success)" : result.qa.overallScore >= 40 ? "var(--warning)" : "var(--danger)",
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    color: "white", fontWeight: 700, fontSize: 16,
+                    color: "#EFECE3", fontWeight: 700, fontSize: 16,
                   }}
                 >
                   {result.qa.overallScore}
@@ -344,13 +423,82 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
               )}
             </div>
 
-            {/* Download buttons */}
+            {/* Decomposition info */}
+            {decomposition?.needsDecomposition && (
+              <div style={{ background: "var(--primary-light)", border: "1px solid var(--primary)", borderRadius: 10, padding: 14, marginBottom: 12, fontSize: 13 }}>
+                <div style={{ fontWeight: 700, marginBottom: 6, color: "var(--primary)" }}>
+                  📊 Project Decomposition Analysis
+                </div>
+                <div style={{ marginBottom: 6 }}>
+                  This project is complex — separate RFPs for each subsystem have been generated.
+                </div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                  Identified Subsystems ({Object.keys(decomposition.subsystems).length}):
+                </div>
+                {Object.entries(decomposition.subsystems).map(([name, desc]) => (
+                  <div key={name} style={{ marginLeft: 8, marginBottom: 3 }}>
+                    • <strong>{name}</strong>: {String(desc)}
+                  </div>
+                ))}
+                {decomposition.inferredRequirements?.length > 0 && (
+                  <details style={{ marginTop: 8 }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 12, color: "var(--primary)" }}>
+                      Inferred Requirements ({decomposition.inferredRequirements.length})
+                    </summary>
+                    <div style={{ marginTop: 4 }}>
+                      {decomposition.inferredRequirements.map((req, i) => (
+                        <div key={i} style={{ marginLeft: 8, fontSize: 12, color: "var(--foreground-secondary)" }}>• {req}</div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+                {decomposition.subsystemPdfs?.length > 0 && (
+                  <div style={{ marginTop: 8, fontSize: 12, color: "var(--success)", fontWeight: 600 }}>
+                    ✓ {decomposition.subsystemPdfs.length} subsystem RFP PDFs ready for download
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Download buttons — 3 states */}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              {pdfBase64 && (
-                <button className="btn-primary" onClick={downloadPdf} style={{ gap: 6 }}>
-                  <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zM6 20V4h7v5h5v11H6z"/></svg>
-                  Download PDF
-                </button>
+              {/* STATE 1: Decomposed + subsystem PDFs exist → per-subsystem buttons + full RFP */}
+              {decomposition?.needsDecomposition && decomposition.subsystemPdfs?.length > 0 ? (
+                <>
+                  {decomposition.subsystemPdfs.map((pdf) => (
+                    <button key={pdf.name} className="btn-primary" onClick={() => downloadSubsystemPdf(pdf.name)} style={{ gap: 6, fontSize: 13 }}>
+                      <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5v-2z"/></svg>
+                      {pdf.name} RFP
+                    </button>
+                  ))}
+                  {pdfBase64 && (
+                    <button className="btn-outline" onClick={downloadPdf} style={{ gap: 6, fontSize: 13 }}>
+                      <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zM6 20V4h7v5h5v11H6z"/></svg>
+                      Full Combined RFP
+                    </button>
+                  )}
+                </>
+              ) : decomposition?.needsDecomposition ? (
+                /* STATE 2: Decomposed but subsystem PDFs failed → fallback to full RFP */
+                <>
+                  <div style={{ width: "100%", fontSize: 12, color: "var(--warning)", marginBottom: 4 }}>
+                    ⚠ Subsystem RFP generation failed. Downloading combined RFP instead:
+                  </div>
+                  {pdfBase64 && (
+                    <button className="btn-primary" onClick={downloadPdf} style={{ gap: 6, width: "100%" }}>
+                      <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zM6 20V4h7v5h5v11H6z"/></svg>
+                      Download Full RFP PDF
+                    </button>
+                  )}
+                </>
+              ) : (
+                /* STATE 3: No decomposition → single RFP (original behavior) */
+                pdfBase64 ? (
+                  <button className="btn-primary" onClick={downloadPdf} style={{ gap: 6 }}>
+                    <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zM6 20V4h7v5h5v11H6z"/></svg>
+                    Download PDF
+                  </button>
+                ) : null
               )}
               <button className="btn-outline" onClick={downloadMarkdown} style={{ gap: 6 }}>
                 <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5v-2z"/></svg>
@@ -364,7 +512,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
                   style={{ gap: 6 }}
                 >
                   {saving ? (
-                    <><div style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTop: "2px solid white", borderRadius: "50%", animation: "spin 1s linear infinite" }} />Saving...</>
+                    <><div style={{ width: 14, height: 14, border: "2px solid rgba(239,236,227,0.3)", borderTop: "2px solid #EFECE3", borderRadius: "50%", animation: "spin 1s linear infinite" }} />Saving...</>
                   ) : saved ? (
                     <><svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>Saved to My Contracts</>
                   ) : (
@@ -384,6 +532,7 @@ export default function RfpChatbot({ onSaved }: RfpChatbotProps = {}) {
                   ]);
                   setResult(null);
                   setPdfBase64(null);
+                  setDecomposition(null);
                   setProgress(null);
                   setError(null);
                   setSaved(false);

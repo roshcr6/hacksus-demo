@@ -5,37 +5,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-const HomeIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.5}>
-    {active ? <path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/> : <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>}
-  </svg>
-);
-const CompanyIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
-  </svg>
-);
-const ContractIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-  </svg>
-);
-const PostIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
-  </svg>
-);
-const MessageIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
-  </svg>
-);
-const BellIcon = ({ active }: { active: boolean }) => (
-  <svg className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24" strokeWidth={active ? 0 : 1.5}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
-  </svg>
-);
-
 export default function Navbar() {
   const { user, profile, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -52,168 +21,226 @@ export default function Navbar() {
   }, []);
 
   const navItems = [
-    { label: "Home", href: "/", icon: HomeIcon },
-    { label: "Companies", href: "/companies", icon: CompanyIcon },
-    { label: "Contracts", href: "/contracts", icon: ContractIcon },
-    { label: "Post RFP", href: "/insights", icon: PostIcon },
-    { label: "Messaging", href: "/messages", icon: MessageIcon },
-    { label: "Notifications", href: "/notifications", icon: BellIcon },
+    { label: "Home", href: "/" },
+    { label: "Companies", href: "/companies" },
+    { label: "Contracts", href: "/contracts" },
+    { label: "Post RFP", href: "/insights" },
+    { label: "Messages", href: "/messages" },
+    { label: "Notifications", href: "/notifications" },
   ];
 
   return (
-    <nav className="bg-white border-b sticky top-0 z-50" style={{ borderColor: "var(--divider)" }}>
-      <div className="max-w-[1128px] mx-auto px-4">
-        <div className="flex items-center h-[52px] gap-2">
-          {/* Logo */}
-          <Link href="/" className="shrink-0 mr-2">
-            <div className="w-[34px] h-[34px] bg-[#0a66c2] rounded-[4px] flex items-center justify-center">
-              <span className="text-white font-bold text-lg leading-none">P</span>
+    <nav className="sticky top-0 z-50 w-full">
+      {/* Main bar */}
+      <div
+        className="w-full"
+        style={{
+          background: "rgba(239, 236, 227, 0.95)",
+          backdropFilter: "blur(24px) saturate(1.6)",
+          WebkitBackdropFilter: "blur(24px) saturate(1.6)",
+          borderBottom: "1px solid #D4D1C8",
+        }}
+      >
+        <div className="w-full px-5 lg:px-8">
+          <div className="flex items-center justify-between h-[54px]">
+
+            {/* Left: Logo */}
+            <Link href="/" className="shrink-0 flex items-center gap-2.5 group">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, #4A70A9, #8FABD4)" }}>
+                <svg className="w-[18px] h-[18px]" fill="none" stroke="#EFECE3" viewBox="0 0 24 24" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+              </div>
+              <span className="text-[15px] font-bold tracking-[-0.01em]" style={{ color: "#000000" }}>
+                Procure<span style={{ color: "#000000" }}>Link</span>
+              </span>
+            </Link>
+
+            {/* Center: Nav links (desktop) */}
+            <div className="hidden lg:flex items-center gap-0.5 px-1.5 py-1 rounded-full" style={{ background: "rgba(74, 112, 169, 0.06)", border: "1px solid #D4D1C8" }}>
+              {navItems.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="relative px-3.5 py-1.5 text-[13px] font-medium rounded-full transition-all duration-200"
+                    style={{
+                      color: active ? "#000000" : "#8FABD4",
+                      background: active ? "rgba(74, 112, 169, 0.10)" : "transparent",
+                    }}
+                    onMouseEnter={(e) => { if (!active) { e.currentTarget.style.color = "#000000"; e.currentTarget.style.background = "#E5E2D8"; } }}
+                    onMouseLeave={(e) => { if (!active) { e.currentTarget.style.color = "#8FABD4"; e.currentTarget.style.background = "transparent"; } }}
+                  >
+                    {active && <div className="absolute inset-0 rounded-full" style={{ background: "rgba(74, 112, 169, 0.08)", boxShadow: "0 0 12px rgba(74, 112, 169, 0.06)" }} />}
+                    <span className="relative">{item.label}</span>
+                  </Link>
+                );
+              })}
             </div>
-          </Link>
 
-          {/* Search (desktop) */}
-          <div className="hidden md:block flex-1 max-w-[280px]">
-            <div className="relative">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#666]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-              </svg>
-              <input
-                type="text"
-                placeholder="Search"
-                className="w-full bg-[#edf3f8] border-none rounded pl-9 pr-3 py-[6px] text-sm text-[#191919] placeholder-[#666] outline-none focus:bg-white focus:ring-1 focus:ring-[#191919] focus:shadow-[0_0_0_1px_#191919]"
-              />
-            </div>
-          </div>
+            {/* Right: Search + Profile / Auth */}
+            <div className="hidden lg:flex items-center gap-3">
+              {/* Search */}
+              <div className="relative">
+                <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "#8FABD4" }} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input
+                  type="text"
+                  placeholder="Search..."
+                  className="w-[180px] h-8 pl-8 pr-3 rounded-lg text-[13px] outline-none transition-all"
+                  style={{ background: "#E5E2D8", border: "1px solid #D4D1C8", color: "#000000" }}
+                  onFocus={(e) => { e.currentTarget.style.borderColor = "#000000"; e.currentTarget.style.background = "#E5E2D8"; e.currentTarget.style.width = "240px"; }}
+                  onBlur={(e) => { e.currentTarget.style.borderColor = "#D4D1C8"; e.currentTarget.style.background = "#E5E2D8"; e.currentTarget.style.width = "180px"; }}
+                />
+              </div>
 
-          {/* Nav links (desktop) */}
-          <div className="hidden md:flex items-center ml-auto gap-0">
-            {navItems.map((item) => {
-              const active = pathname === item.href;
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex flex-col items-center justify-center min-w-[80px] h-[52px] px-1 border-b-2 transition-colors ${
-                    active
-                      ? "border-[#191919] text-[#191919]"
-                      : "border-transparent text-[#666] hover:text-[#191919]"
-                  }`}
-                >
-                  <Icon active={active} />
-                  <span className="text-[11px] mt-[2px] leading-tight">{item.label}</span>
-                </Link>
-              );
-            })}
+              {/* Profile / Auth */}
+              {user ? (
+                <div className="relative" ref={profileRef}>
+                  <button
+                    onClick={() => setProfileOpen(!profileOpen)}
+                    className="flex items-center gap-2 h-8 pl-0.5 pr-2 rounded-full transition-all"
+                    style={{
+                      background: profileOpen ? "#E5E2D8" : "#E5E2D8",
+                      border: "1px solid #D4D1C8",
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#B8B5AC"; e.currentTarget.style.background = "#E5E2D8"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#D4D1C8"; if (!profileOpen) e.currentTarget.style.background = "#E5E2D8"; }}
+                  >
+                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-[#EFECE3] text-[11px] font-bold" style={{ background: "linear-gradient(135deg, #4A70A9, #8FABD4)" }}>
+                      {profile?.company_name?.charAt(0)?.toUpperCase() || "?"}
+                    </div>
+                    <span className="text-[13px] font-medium max-w-[80px] truncate" style={{ color: "#444444" }}>{profile?.company_name?.split(" ")[0] || "Me"}</span>
+                    <svg className="w-3 h-3 text-[var(--muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                  </button>
 
-            {/* Divider */}
-            <div className="w-px h-[40px] bg-[#e0e0e0] mx-1" />
-
-            {/* Profile / Auth */}
-            {user ? (
-              <div className="relative" ref={profileRef}>
-                <button
-                  onClick={() => setProfileOpen(!profileOpen)}
-                  className="flex flex-col items-center justify-center min-w-[80px] h-[52px] px-1 text-[#666] hover:text-[#191919] transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-full bg-[#0a66c2] flex items-center justify-center text-white text-xs font-semibold">
-                    {profile?.company_name?.charAt(0)?.toUpperCase() || "?"}
-                  </div>
-                  <span className="text-[11px] mt-[2px] leading-tight flex items-center gap-0.5">
-                    Me
-                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"/></svg>
-                  </span>
-                </button>
-                {profileOpen && (
-                  <div className="absolute right-0 top-[54px] w-[280px] bg-white border rounded-lg shadow-lg py-2 animate-fadeIn" style={{ borderColor: "var(--card-border)" }}>
-                    <div className="px-4 py-3 border-b" style={{ borderColor: "var(--divider)" }}>
-                      <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-full bg-[#0a66c2] flex items-center justify-center text-white text-xl font-bold shrink-0">
-                          {profile?.company_name?.charAt(0)?.toUpperCase() || "?"}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#191919] text-sm truncate">{profile?.company_name || "Guest"}</p>
-                          <p className="text-xs text-[#666] truncate">{profile?.industry}</p>
+                  {profileOpen && (
+                    <div className="absolute right-0 top-[44px] w-[260px] rounded-xl shadow-2xl overflow-hidden animate-fadeIn" style={{ background: "#E5E2D8", border: "1px solid #D4D1C8", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
+                      {/* User info */}
+                      <div className="p-4" style={{ borderBottom: "1px solid #D4D1C8" }}>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full flex items-center justify-center text-[#EFECE3] text-sm font-bold shrink-0" style={{ background: "linear-gradient(135deg, #4A70A9, #8FABD4)" }}>
+                            {profile?.company_name?.charAt(0)?.toUpperCase() || "?"}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold truncate" style={{ color: "#000000" }}>{profile?.company_name || "Guest"}</p>
+                            <p className="text-xs truncate" style={{ color: "#8FABD4" }}>{profile?.industry}</p>
+                          </div>
                         </div>
                       </div>
-                      <Link
-                        href="/profile"
-                        onClick={() => setProfileOpen(false)}
-                        className="block mt-3 text-center text-sm font-semibold text-[#0a66c2] border border-[#0a66c2] rounded-full py-1 hover:bg-[#e8f3ff] transition-colors"
-                      >
-                        View Profile
-                      </Link>
+                      {/* Menu items */}
+                      <div className="py-1">
+                        <Link
+                          href="/profile"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors"
+                          style={{ color: "#444444" }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = "#DDD9CF"; e.currentTarget.style.color = "#000000"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#444444"; }}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"/></svg>
+                          View Profile
+                        </Link>
+                        <div className="mx-3 my-1" style={{ borderTop: "1px solid #D4D1C8" }} />
+                        <button
+                          onClick={() => { signOut(); setProfileOpen(false); }}
+                          className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left transition-colors"
+                          style={{ color: "#f87171" }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.1)"; e.currentTarget.style.color = "#fca5a5"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#f87171"; }}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"/></svg>
+                          Sign out
+                        </button>
+                      </div>
                     </div>
-                    <div className="py-1">
-                      <button
-                        onClick={() => { signOut(); setProfileOpen(false); }}
-                        className="w-full text-left px-4 py-2 text-sm text-[#666] hover:bg-[#f3f3f3] transition-colors"
-                      >
-                        Sign Out
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <Link
-                href="/login"
-                className="btn-outline text-sm ml-2"
-              >
-                Sign in
-              </Link>
-            )}
-          </div>
+                  )}
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  className="text-[13px] font-semibold px-4 py-1.5 rounded-lg transition-all"
+                  style={{ background: "var(--primary)", color: "#EFECE3" }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = "var(--primary-hover)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = "var(--primary)"; }}
+                >
+                  Sign in
+                </Link>
+              )}
+            </div>
 
-          {/* Mobile hamburger */}
-          <button
-            className="md:hidden ml-auto text-[#666] hover:text-[#191919] p-2"
-            onClick={() => setMobileOpen(!mobileOpen)}
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d={mobileOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
-            </svg>
-          </button>
+            {/* Mobile hamburger */}
+            <button
+              className="lg:hidden ml-auto p-2 rounded-lg"
+              style={{ color: "var(--muted)" }}
+              onClick={() => setMobileOpen(!mobileOpen)}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d={mobileOpen ? "M6 18L18 6M6 6l12 12" : "M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"} />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div className="md:hidden border-t bg-white" style={{ borderColor: "var(--divider)" }}>
-          {navItems.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
-            return (
+        <div
+          className="lg:hidden"
+          style={{
+            background: "#EFECE3",
+            borderBottom: "1px solid #D4D1C8",
+          }}
+        >
+          <div className="px-4 py-3 space-y-1">
+            {navItems.map((item) => {
+              const active = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="block px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
+                  style={{
+                    color: active ? "#000000" : "#8FABD4",
+                    background: active ? "rgba(74, 112, 169, 0.10)" : "transparent",
+                  }}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+          <div className="px-4 pb-4 pt-2" style={{ borderTop: "1px solid #D4D1C8" }}>
+            {user ? (
+              <div className="space-y-1">
+                <Link href="/profile" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm" style={{ color: "#444444" }} onClick={() => setMobileOpen(false)}>
+                  <div className="w-6 h-6 rounded-full flex items-center justify-center text-[#EFECE3] text-[10px] font-bold" style={{ background: "linear-gradient(135deg, var(--primary), #4A70A9)" }}>
+                    {profile?.company_name?.charAt(0)?.toUpperCase() || "?"}
+                  </div>
+                  {profile?.company_name || "Profile"}
+                </Link>
+                <button
+                  onClick={() => { signOut(); setMobileOpen(false); }}
+                  className="w-full text-left px-3 py-2.5 rounded-lg text-sm"
+                  style={{ color: "var(--danger)" }}
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
               <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-4 py-3 text-sm transition-colors ${
-                  active ? "text-[#191919] font-semibold bg-[#f3f3f3]" : "text-[#666] hover:bg-[#f3f3f3]"
-                }`}
+                href="/login"
+                className="block text-center text-sm font-semibold py-2.5 rounded-lg"
+                style={{ background: "var(--primary)", color: "#EFECE3" }}
                 onClick={() => setMobileOpen(false)}
               >
-                <Icon active={active} />
-                {item.label}
+                Sign in
               </Link>
-            );
-          })}
-          {user ? (
-            <>
-              <Link href="/profile" className="flex items-center gap-3 px-4 py-3 text-sm text-[#666] hover:bg-[#f3f3f3]" onClick={() => setMobileOpen(false)}>
-                <div className="w-6 h-6 rounded-full bg-[#0a66c2] flex items-center justify-center text-white text-xs font-semibold">
-                  {profile?.company_name?.charAt(0)?.toUpperCase() || "?"}
-                </div>
-                {profile?.company_name || "Profile"}
-              </Link>
-              <button onClick={() => { signOut(); setMobileOpen(false); }} className="w-full text-left flex items-center gap-3 px-4 py-3 text-sm text-[#666] hover:bg-[#f3f3f3]">
-                Sign Out
-              </button>
-            </>
-          ) : (
-            <Link href="/login" className="block mx-4 my-2 btn-primary text-center" onClick={() => setMobileOpen(false)}>
-              Sign in
-            </Link>
-          )}
+            )}
+          </div>
         </div>
       )}
     </nav>

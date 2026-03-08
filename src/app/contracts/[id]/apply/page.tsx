@@ -86,7 +86,7 @@ const SECTION_ICONS: Record<keyof ProposalSections, string> = {
 };
 
 /** Truncate a verbose string to the first N characters, appending ellipsis. */
-function shortDisplay(value: unknown, max = 60): string {
+function shortDisplay(value: unknown, max = 22): string {
   const s = String(value ?? "N/A");
   if (s.length <= max) return s;
   return s.slice(0, max).trimEnd() + "…";
@@ -98,9 +98,9 @@ function shortBudget(raw: unknown): string {
   // Try to find a dollar amount
   const match = s.match(/\$[\d,]+(?:\.\d{2})?(?:\s*(?:–|-)\s*\$[\d,]+(?:\.\d{2})?)?/);
   if (match) return match[0];
-  // Fallback: first sentence or 60 chars
+  // Fallback: first sentence or 22 chars
   const firstSentence = s.split(/[.\n]/)[0];
-  return shortDisplay(firstSentence, 60);
+  return shortDisplay(firstSentence, 22);
 }
 
 /** Extract a short deadline from verbose text. */
@@ -113,10 +113,10 @@ function shortDeadline(raw: unknown): string {
   const durationMatch = s.match(/\d+\s*(?:weeks?|months?|days?|years?)/i);
   if (durationMatch) return durationMatch[0];
   // Total duration pattern
-  const totalMatch = s.match(/total\s+(?:estimated\s+)?duration[:\s]+([^\n.]+)/i);
+  const totalMatch = s.match(/total\s+(?:estimate d\s+)?duration[:\s]+([^\n.]+)/i);
   if (totalMatch) return totalMatch[1].trim();
   const firstLine = s.split(/\n/)[0];
-  return shortDisplay(firstLine, 60);
+  return shortDisplay(firstLine, 22);
 }
 
 /** Render basic markdown bold **text** as JSX. */
@@ -555,8 +555,8 @@ export default function ApplyPage() {
             return (
               <div key={s.key} className="flex items-center gap-2 shrink-0">
                 {i > 0 && <div className={`w-8 h-0.5 ${isPast ? "bg-[var(--primary)]" : "bg-[var(--divider)]"}`} />}
-                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${isActive ? "bg-[var(--primary)] text-white shadow-md" : isPast ? "bg-blue-100 text-[var(--primary)]" : "bg-[var(--surface)] text-[var(--muted)]"}`}>
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isActive ? "bg-white/20" : isPast ? "bg-blue-200 text-[var(--primary)]" : "bg-[var(--divider)]"}`}>
+                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${isActive ? "bg-[var(--primary)] text-[#EFECE3] shadow-md" : isPast ? "bg-[var(--primary-light)] text-[var(--primary)]" : "bg-[var(--surface)] text-[var(--muted)]"}`}>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isActive ? "bg-[#EFECE3]/20" : isPast ? "bg-[var(--accent-light)] text-[var(--primary)]" : "bg-[var(--divider)]"}`}>
                     {isPast ? "✓" : i + 1}
                   </span>
                   {s.label}
@@ -568,20 +568,20 @@ export default function ApplyPage() {
 
         {/* ─── Contract Summary Strip ─── */}
         <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/60 rounded-2xl p-5 mb-6">
-          <p className="text-[10px] uppercase tracking-widest text-blue-500 font-semibold mb-1">Applying to</p>
+          <p className="text-[10px] uppercase tracking-widest text-[var(--primary)] font-semibold mb-1">Applying to</p>
           <h1 className="text-lg font-bold text-[var(--foreground)] leading-snug mb-3">{contract.title as string}</h1>
           <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--muted)]">
             <div className="flex items-center gap-1.5">
-              <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <svg className="w-3.5 h-3.5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               <span className="font-semibold text-[var(--foreground)]">{shortBudget(contract.budget)}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+              <svg className="w-3.5 h-3.5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
               <span className="font-semibold text-[var(--foreground)]">{shortDeadline(contract.deadline)}</span>
             </div>
             {contract.industry ? (
               <div className="flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+                <svg className="w-3.5 h-3.5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
                 <span className="font-semibold text-[var(--foreground)] capitalize">{contract.industry as string}</span>
               </div>
             ) : null}
@@ -597,8 +597,8 @@ export default function ApplyPage() {
             {typeof contract.rfp_document === "string" && !(contract.rfp_document).startsWith("data:") && (
               <div className="card">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 bg-violet-100 rounded-xl flex items-center justify-center">
-                    <svg className="w-5 h-5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                  <div className="w-10 h-10 bg-[var(--primary-light)] rounded-xl flex items-center justify-center">
+                    <svg className="w-5 h-5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                   </div>
                   <div>
                     <h2 className="text-lg font-semibold text-[var(--foreground)]">RFP Document</h2>
@@ -619,23 +619,18 @@ export default function ApplyPage() {
               </div>
 
               {/* Info Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-[var(--surface)] rounded-xl p-3">
-                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Budget</p>
-                  <p className="font-semibold text-[var(--foreground)] text-sm">{shortBudget(contract.budget)}</p>
-                </div>
-                <div className="bg-[var(--surface)] rounded-xl p-3">
-                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Deadline</p>
-                  <p className="font-semibold text-[var(--foreground)] text-sm">{shortDeadline(contract.deadline)}</p>
-                </div>
-                <div className="bg-[var(--surface)] rounded-xl p-3">
-                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Industry</p>
-                  <p className="font-semibold text-[var(--foreground)] text-sm capitalize">{(contract.industry as string) || "N/A"}</p>
-                </div>
-                <div className="bg-[var(--surface)] rounded-xl p-3">
-                  <p className="text-[var(--muted)] text-[10px] uppercase tracking-wide font-medium mb-1">Certifications</p>
-                  <p className="font-semibold text-[var(--foreground)] text-sm">{(contract.required_certifications as string) || "None"}</p>
-                </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {[
+                  { label: "Budget", value: shortBudget(contract.budget) },
+                  { label: "Deadline", value: shortDeadline(contract.deadline) },
+                  { label: "Industry", value: (contract.industry as string) || "N/A", capitalize: true },
+                  { label: "Certifications", value: shortDisplay((contract.required_certifications as string) || "None") },
+                ].map((item) => (
+                  <div key={item.label} className="bg-[var(--surface)] border border-[var(--divider)] rounded-xl p-4 min-h-[80px] flex flex-col">
+                    <p className="text-[10px] uppercase tracking-wider font-semibold text-[var(--muted)] mb-2">{item.label}</p>
+                    <p className={`text-sm font-semibold text-[var(--foreground)] leading-snug break-words ${item.capitalize ? "capitalize" : ""}`} title={item.value}>{item.value}</p>
+                  </div>
+                ))}
               </div>
 
               {/* Expandable full budget & deadline details */}
@@ -665,7 +660,7 @@ export default function ApplyPage() {
 
             {/* Continue Button */}
             <div className="flex justify-end">
-              <button onClick={() => setStep("choice")} className="flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white px-8 py-3.5 rounded-full text-sm font-semibold transition-all shadow-md hover:shadow-lg">
+              <button onClick={() => setStep("choice")} className="flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[#EFECE3] px-8 py-3.5 rounded-full text-sm font-semibold transition-all shadow-md hover:shadow-lg">
                 Continue to Proposal Builder
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
               </button>
@@ -688,30 +683,30 @@ export default function ApplyPage() {
               <button onClick={() => {
                 setChatMessages([]);
                 setStep("chat_build");
-              }} className="group bg-white border-2 border-[var(--divider)] hover:border-violet-400 rounded-2xl p-8 text-left transition-all hover:shadow-lg">
-                <div className="w-14 h-14 bg-violet-100 group-hover:bg-violet-200 rounded-full flex items-center justify-center mb-5 transition-colors">
-                  <svg className="w-7 h-7 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+              }} className="group bg-[#EFECE3] border-2 border-[var(--divider)] hover:border-[var(--accent)] rounded-2xl p-8 text-left transition-all hover:shadow-lg">
+                <div className="w-14 h-14 bg-[var(--primary-light)] group-hover:bg-[var(--accent-light)] rounded-full flex items-center justify-center mb-5 transition-colors">
+                  <svg className="w-7 h-7 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                 </div>
                 <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">Build from Scratch</h3>
                 <p className="text-sm text-[var(--muted)] leading-relaxed mb-4">Our AI assistant will interview you step-by-step, asking targeted questions based on the RFP requirements to build a professional proposal.</p>
                 <div className="flex flex-wrap gap-2">
-                  <span className="bg-violet-50 text-violet-600 px-2.5 py-1 rounded-lg text-xs font-medium">AI-Guided</span>
-                  <span className="bg-violet-50 text-violet-600 px-2.5 py-1 rounded-lg text-xs font-medium">Interactive Chat</span>
-                  <span className="bg-violet-50 text-violet-600 px-2.5 py-1 rounded-lg text-xs font-medium">RFP-Tailored</span>
+                  <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-lg text-xs font-medium">AI-Guided</span>
+                  <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-lg text-xs font-medium">Interactive Chat</span>
+                  <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-lg text-xs font-medium">RFP-Tailored</span>
                 </div>
               </button>
 
               {/* Edit Existing */}
-              <button onClick={() => setStep("upload_edit")} className="group bg-white border-2 border-[var(--divider)] hover:border-blue-400 rounded-2xl p-8 text-left transition-all hover:shadow-lg">
-                <div className="w-14 h-14 bg-blue-100 group-hover:bg-blue-200 rounded-full flex items-center justify-center mb-5 transition-colors">
-                  <svg className="w-7 h-7 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
+              <button onClick={() => setStep("upload_edit")} className="group bg-[#EFECE3] border-2 border-[var(--divider)] hover:border-[var(--accent)] rounded-2xl p-8 text-left transition-all hover:shadow-lg">
+                <div className="w-14 h-14 bg-[var(--primary-light)] group-hover:bg-[var(--accent-light)] rounded-full flex items-center justify-center mb-5 transition-colors">
+                  <svg className="w-7 h-7 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
                 </div>
                 <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">Edit Existing Proposal</h3>
                 <p className="text-sm text-[var(--muted)] leading-relaxed mb-4">Upload your existing proposal document. Our AI will parse it into sections so you can edit, enhance, and refine each part before submitting.</p>
                 <div className="flex flex-wrap gap-2">
-                  <span className="bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg text-xs font-medium">Upload &amp; Parse</span>
-                  <span className="bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg text-xs font-medium">Section Editor</span>
-                  <span className="bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg text-xs font-medium">AI Refinement</span>
+                  <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-lg text-xs font-medium">Upload &amp; Parse</span>
+                  <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-lg text-xs font-medium">Section Editor</span>
+                  <span className="bg-[var(--primary-light)] text-[var(--primary)] px-2.5 py-1 rounded-lg text-xs font-medium">AI Refinement</span>
                 </div>
               </button>
             </div>
@@ -735,16 +730,16 @@ export default function ApplyPage() {
               </div>
               <div className="flex gap-2">
                 {(proposalReady || chatMessages.length >= 6) && !showPdfOptions && (
-                  <button onClick={handleGenerateFromChat} disabled={generatingProposal} className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-sm">
+                  <button onClick={handleGenerateFromChat} disabled={generatingProposal} className="flex items-center gap-2 bg-[var(--primary)] text-[#EFECE3] px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--primary-hover)] disabled:opacity-50 transition-all shadow-sm">
                     {generatingProposal ? (
-                      <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating...</>
+                      <><div className="w-3.5 h-3.5 border-2 border-[#EFECE3]/30 border-t-[#EFECE3] rounded-full animate-spin" />Generating...</>
                     ) : (
                       <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>Generate Proposal</>
                     )}
                   </button>
                 )}
                 {showPdfOptions && (
-                  <button onClick={() => setStep("editor")} className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm">
+                  <button onClick={() => setStep("editor")} className="flex items-center gap-2 bg-[var(--primary)] text-[#EFECE3] px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--primary-hover)] transition-all shadow-sm">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                     Edit Sections
                   </button>
@@ -756,7 +751,7 @@ export default function ApplyPage() {
             <div className="card !p-4">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-semibold text-[var(--foreground)]">Interview Progress</p>
-                <span className="text-xs font-bold text-violet-600">{Math.min(sectionIndex, 15)}/15 Sections</span>
+                <span className="text-xs font-bold text-[var(--primary)]">{Math.min(sectionIndex, 15)}/15 Sections</span>
               </div>
               <div className="w-full bg-[var(--surface)] rounded-full h-2.5">
                 <div className="bg-gradient-to-r from-violet-500 to-emerald-500 h-2.5 rounded-full transition-all duration-700 ease-out" style={{ width: `${(Math.min(sectionIndex, 15) / 15) * 100}%` }} />
@@ -776,12 +771,12 @@ export default function ApplyPage() {
                       return (
                         <div
                           key={key}
-                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all ${isCovered ? "bg-emerald-50 text-emerald-700" : isAsking ? "bg-violet-50 text-violet-700 ring-1 ring-violet-300" : "text-[var(--muted)]"}`}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-all ${isCovered ? "bg-[var(--primary-light)] text-[var(--primary)]" : isAsking ? "bg-[var(--primary-light)] text-[var(--primary)] ring-1 ring-violet-300" : "text-[var(--muted)]"}`}
                         >
                           {isCovered ? (
-                            <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                            <svg className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
                           ) : isAsking ? (
-                            <div className="w-3.5 h-3.5 border-2 border-violet-500 rounded-full shrink-0 bg-violet-200 animate-pulse" />
+                            <div className="w-3.5 h-3.5 border-2 border-violet-500 rounded-full shrink-0 bg-[var(--accent-light)] animate-pulse" />
                           ) : (
                             <div className="w-3.5 h-3.5 border-2 border-[var(--divider)] rounded-full shrink-0" />
                           )}
@@ -800,8 +795,8 @@ export default function ApplyPage() {
                     {/* Welcome message */}
                     {chatMessages.length === 0 && !chatLoading && (
                       <div className="flex gap-3">
-                        <div className="w-8 h-8 bg-violet-100 rounded-full flex items-center justify-center shrink-0">
-                          <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                        <div className="w-8 h-8 bg-[var(--primary-light)] rounded-full flex items-center justify-center shrink-0">
+                          <svg className="w-4 h-4 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                         </div>
                         <div className="bg-[var(--surface)] rounded-2xl rounded-tl-sm px-4 py-3 max-w-[80%]">
                           <p className="text-sm text-[var(--foreground)] leading-relaxed">
@@ -815,14 +810,14 @@ export default function ApplyPage() {
 
                     {chatMessages.map((msg, i) => (
                       <div key={i} className={`flex gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${msg.role === "user" ? "bg-blue-100" : "bg-violet-100"}`}>
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${msg.role === "user" ? "bg-[var(--primary-light)]" : "bg-[var(--primary-light)]"}`}>
                           {msg.role === "user" ? (
-                            <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                            <svg className="w-4 h-4 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                           ) : (
-                            <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                            <svg className="w-4 h-4 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                           )}
                         </div>
-                        <div className={`rounded-2xl px-4 py-3 max-w-[80%] ${msg.role === "user" ? "bg-[var(--primary)] text-white rounded-tr-sm" : "bg-[var(--surface)] text-[var(--foreground)] rounded-tl-sm"}`}>
+                        <div className={`rounded-2xl px-4 py-3 max-w-[80%] ${msg.role === "user" ? "bg-[var(--primary)] text-[#EFECE3] rounded-tr-sm" : "bg-[var(--surface)] text-[var(--foreground)] rounded-tl-sm"}`}>
                           <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                         </div>
                       </div>
@@ -830,8 +825,8 @@ export default function ApplyPage() {
 
                     {chatLoading && (
                       <div className="flex gap-3">
-                        <div className="w-8 h-8 bg-violet-100 rounded-full flex items-center justify-center shrink-0">
-                          <svg className="w-4 h-4 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                        <div className="w-8 h-8 bg-[var(--primary-light)] rounded-full flex items-center justify-center shrink-0">
+                          <svg className="w-4 h-4 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                         </div>
                         <div className="bg-[var(--surface)] rounded-2xl rounded-tl-sm px-4 py-3">
                           <div className="flex gap-1.5">
@@ -855,7 +850,7 @@ export default function ApplyPage() {
                         disabled={chatLoading}
                         className="input-field !rounded-xl disabled:opacity-50"
                       />
-                      <button type="submit" disabled={chatLoading || !chatInput.trim()} className="bg-violet-600 text-white px-5 py-2.5 rounded-full text-sm font-semibold hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
+                      <button type="submit" disabled={chatLoading || !chatInput.trim()} className="bg-[var(--primary)] text-[#EFECE3] px-5 py-2.5 rounded-full text-sm font-semibold hover:bg-[var(--primary-hover)] disabled:opacity-50 transition-all shadow-sm">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
                       </button>
                     </form>
@@ -868,8 +863,8 @@ export default function ApplyPage() {
             {showPdfOptions && (
               <div className="bg-gradient-to-r from-emerald-50 to-blue-50 rounded-2xl border border-emerald-200/60 p-6 shadow-sm space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-emerald-100 rounded-xl flex items-center justify-center">
-                    <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  <div className="w-10 h-10 bg-[var(--primary-light)] rounded-xl flex items-center justify-center">
+                    <svg className="w-5 h-5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-[var(--foreground)]">Proposal Generated Successfully!</h3>
@@ -882,7 +877,7 @@ export default function ApplyPage() {
                   <h4 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">PDF Template</h4>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {TEMPLATE_OPTIONS.map((t) => (
-                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-emerald-500 bg-emerald-50" : "border-[var(--divider)] bg-white hover:border-[var(--muted)]"}`}>
+                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-[var(--primary)] bg-[var(--primary-light)]" : "border-[var(--divider)] bg-[#EFECE3] hover:border-[var(--muted)]"}`}>
                         <p className="text-sm font-semibold text-[var(--foreground)]">{t.label}</p>
                         <p className="text-[10px] text-[var(--muted)] mt-0.5">{t.desc}</p>
                       </button>
@@ -893,10 +888,10 @@ export default function ApplyPage() {
                 {/* Section Summary */}
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {(Object.keys(SECTION_LABELS) as (keyof ProposalSections)[]).map((key) => (
-                    <div key={key} className={`px-2 py-1.5 rounded-lg text-center ${sections[key] ? "bg-emerald-100/80" : "bg-[var(--surface)]"}`}>
+                    <div key={key} className={`px-2 py-1.5 rounded-lg text-center ${sections[key] ? "bg-[var(--primary-light)]/80" : "bg-[var(--surface)]"}`}>
                       <p className="text-[9px] text-[var(--muted)] truncate">{SECTION_LABELS[key]}</p>
                       {sections[key] ? (
-                        <svg className="w-3.5 h-3.5 text-emerald-500 mx-auto mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                        <svg className="w-3.5 h-3.5 text-[var(--primary)] mx-auto mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
                       ) : (
                         <svg className="w-3.5 h-3.5 text-[var(--muted)] mx-auto mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" /></svg>
                       )}
@@ -906,7 +901,7 @@ export default function ApplyPage() {
 
                 {/* Action Buttons */}
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <button onClick={() => downloadProposalPDF({ title: proposalTitle || "Vendor Proposal", vendorName: profile?.company_name || "Vendor", contractTitle: (contract?.title as string) || "Contract", totalPrice, timeline: timelineSummary, sections, sectionLabels: SECTION_LABELS, template: selectedTemplate, chartData, executiveSummary })} className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-all shadow-sm">
+                  <button onClick={() => downloadProposalPDF({ title: proposalTitle || "Vendor Proposal", vendorName: profile?.company_name || "Vendor", contractTitle: (contract?.title as string) || "Contract", totalPrice, timeline: timelineSummary, sections, sectionLabels: SECTION_LABELS, template: selectedTemplate, chartData, executiveSummary })} className="flex items-center gap-2 bg-[var(--primary)] text-[#EFECE3] px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--primary-hover)] transition-all shadow-sm">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                     Download PDF
                   </button>
@@ -945,7 +940,7 @@ export default function ApplyPage() {
             </div>
 
             <div className="card !p-8">
-              <label className="group flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[var(--divider)] hover:border-[var(--primary)] hover:bg-blue-50/30 rounded-xl cursor-pointer transition-all">
+              <label className="group flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[var(--divider)] hover:border-[var(--primary)] hover:bg-[var(--primary-light)]/30 rounded-xl cursor-pointer transition-all">
                 <input type="file" accept=".txt,.doc,.docx,.pdf" onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) {
@@ -956,8 +951,8 @@ export default function ApplyPage() {
                 }} className="hidden" />
                 {uploadFileName ? (
                   <div className="text-center">
-                    <div className="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center mx-auto mb-3">
-                      <svg className="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                    <div className="w-12 h-12 bg-[var(--primary-light)] rounded-xl flex items-center justify-center mx-auto mb-3">
+                      <svg className="w-6 h-6 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                     </div>
                     <p className="text-sm font-semibold text-[var(--foreground)]">{uploadFileName}</p>
                     <p className="text-xs text-[var(--muted)] mt-1">Click to replace</p>
@@ -974,7 +969,7 @@ export default function ApplyPage() {
               {uploadFile && (
                 <button onClick={handleParseUpload} disabled={parsingUpload} className="mt-5 w-full btn-primary flex items-center justify-center gap-2 !py-3.5">
                   {parsingUpload ? (
-                    <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Parsing with AI...</>
+                    <><div className="w-4 h-4 border-2 border-[#EFECE3]/30 border-t-[#EFECE3] rounded-full animate-spin" />Parsing with AI...</>
                   ) : (
                     <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>Parse &amp; Load into Editor</>
                   )}
@@ -999,7 +994,7 @@ export default function ApplyPage() {
                 <h2 className="text-lg font-bold text-[var(--foreground)]">Proposal Editor</h2>
                 <p className="text-xs text-[var(--muted)]">Edit each section. Use AI to refine any section, or type directly.</p>
               </div>
-              <button onClick={() => setStep("preview")} className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-all shadow-sm">
+              <button onClick={() => setStep("preview")} className="flex items-center gap-2 bg-[var(--primary)] text-[#EFECE3] px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--primary-hover)] transition-all shadow-sm">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                 Preview &amp; Submit
               </button>
@@ -1034,11 +1029,11 @@ export default function ApplyPage() {
                       <button
                         key={key}
                         onClick={() => setActiveEditorSection(key)}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${activeEditorSection === key ? "bg-blue-50 text-[var(--primary)]" : "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"}`}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center gap-2 ${activeEditorSection === key ? "bg-[var(--primary-light)] text-[var(--primary)]" : "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"}`}
                       >
                         <svg className={`w-3.5 h-3.5 shrink-0 ${activeEditorSection === key ? "text-[var(--primary)]" : "text-[var(--muted)]"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={SECTION_ICONS[key]} /></svg>
                         <span className="truncate">{SECTION_LABELS[key]}</span>
-                        {sections[key] && <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full ml-auto shrink-0" />}
+                        {sections[key] && <div className="w-1.5 h-1.5 bg-[var(--primary)] rounded-full ml-auto shrink-0" />}
                       </button>
                     ))}
                   </div>
@@ -1063,8 +1058,8 @@ export default function ApplyPage() {
                 {/* Active Section Editor */}
                 <div className="card !p-6">
                   <div className="flex items-center gap-3 mb-4">
-                    <div className="w-9 h-9 bg-blue-50 rounded-lg flex items-center justify-center">
-                      <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={SECTION_ICONS[activeEditorSection]} /></svg>
+                    <div className="w-9 h-9 bg-[var(--primary-light)] rounded-lg flex items-center justify-center">
+                      <svg className="w-5 h-5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={SECTION_ICONS[activeEditorSection]} /></svg>
                     </div>
                     <h3 className="text-base font-semibold text-[var(--foreground)]">{SECTION_LABELS[activeEditorSection]}</h3>
                   </div>
@@ -1082,8 +1077,8 @@ export default function ApplyPage() {
                     {editingSection === activeEditorSection ? (
                       <div className="space-y-3">
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 bg-violet-100 rounded-md flex items-center justify-center">
-                            <svg className="w-3.5 h-3.5 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                          <div className="w-6 h-6 bg-[var(--primary-light)] rounded-md flex items-center justify-center">
+                            <svg className="w-3.5 h-3.5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                           </div>
                           <p className="text-xs font-semibold text-[var(--foreground)]">AI Edit Instructions</p>
                         </div>
@@ -1092,12 +1087,12 @@ export default function ApplyPage() {
                           onChange={(e) => setEditInstructions(e.target.value)}
                           rows={2}
                           placeholder="e.g., Make it more concise, add more technical detail, emphasize our experience with similar projects..."
-                          className="w-full border border-violet-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-400 transition-all bg-violet-50/30"
+                          className="w-full border border-violet-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-400 transition-all bg-[var(--primary-light)]/30"
                         />
                         <div className="flex gap-2">
-                          <button onClick={() => handleEditSection(activeEditorSection)} disabled={editLoading || !editInstructions.trim()} className="flex items-center gap-1.5 bg-violet-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-violet-700 disabled:opacity-50 transition-all">
+                          <button onClick={() => handleEditSection(activeEditorSection)} disabled={editLoading || !editInstructions.trim()} className="flex items-center gap-1.5 bg-[var(--primary)] text-[#EFECE3] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[var(--primary-hover)] disabled:opacity-50 transition-all">
                             {editLoading ? (
-                              <><div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />Editing...</>
+                              <><div className="w-3 h-3 border-2 border-[#EFECE3]/30 border-t-[#EFECE3] rounded-full animate-spin" />Editing...</>
                             ) : (
                               <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>Apply AI Edit</>
                             )}
@@ -1106,7 +1101,7 @@ export default function ApplyPage() {
                         </div>
                       </div>
                     ) : (
-                      <button onClick={() => setEditingSection(activeEditorSection)} className="flex items-center gap-2 text-xs text-violet-600 hover:text-violet-700 font-medium transition-colors">
+                      <button onClick={() => setEditingSection(activeEditorSection)} className="flex items-center gap-2 text-xs text-[var(--primary)] hover:text-[var(--primary)] font-medium transition-colors">
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                         Refine with AI
                       </button>
@@ -1184,7 +1179,7 @@ export default function ApplyPage() {
                   <h3 className="text-xs font-semibold text-[var(--muted)] uppercase tracking-wide mb-2">PDF Template</h3>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {TEMPLATE_OPTIONS.map((t) => (
-                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-[var(--primary)] bg-blue-50" : "border-[var(--divider)] hover:border-[var(--muted)]"}`}>
+                      <button key={t.key} onClick={() => setSelectedTemplate(t.key)} className={`p-3 rounded-xl border-2 text-left transition-all ${selectedTemplate === t.key ? "border-[var(--primary)] bg-[var(--primary-light)]" : "border-[var(--divider)] hover:border-[var(--muted)]"}`}>
                         <p className="text-sm font-semibold text-[var(--foreground)]">{t.label}</p>
                         <p className="text-[10px] text-[var(--muted)] mt-0.5">{t.desc}</p>
                       </button>
@@ -1194,15 +1189,15 @@ export default function ApplyPage() {
 
                 {/* AI Operations */}
                 <div className="flex flex-wrap gap-2">
-                  <button onClick={handleCritique} disabled={critiquing} className="flex items-center gap-1.5 bg-violet-50 text-violet-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-violet-100 disabled:opacity-50 transition-all border border-violet-200">
+                  <button onClick={handleCritique} disabled={critiquing} className="flex items-center gap-1.5 bg-[var(--primary-light)] text-[var(--primary)] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[var(--primary-light)] disabled:opacity-50 transition-all border border-violet-200">
                     {critiquing ? <><div className="w-3 h-3 border-2 border-violet-400/30 border-t-violet-600 rounded-full animate-spin" />Analyzing...</> : <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>AI Critique</>}
                   </button>
                   {critique && (
-                    <button onClick={handleRefineAll} disabled={refining} className="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-100 disabled:opacity-50 transition-all border border-emerald-200">
+                    <button onClick={handleRefineAll} disabled={refining} className="flex items-center gap-1.5 bg-[var(--primary-light)] text-[var(--primary)] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[var(--primary-light)] disabled:opacity-50 transition-all border border-emerald-200">
                       {refining ? <><div className="w-3 h-3 border-2 border-emerald-400/30 border-t-emerald-600 rounded-full animate-spin" />Refining...</> : <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>Auto-Refine All</>}
                     </button>
                   )}
-                  <button onClick={handleExtractCharts} disabled={extractingCharts} className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50 transition-all border border-blue-200">
+                  <button onClick={handleExtractCharts} disabled={extractingCharts} className="flex items-center gap-1.5 bg-[var(--primary-light)] text-[var(--primary)] px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[var(--primary-light)] disabled:opacity-50 transition-all border border-blue-200">
                     {extractingCharts ? <><div className="w-3 h-3 border-2 border-blue-400/30 border-t-blue-600 rounded-full animate-spin" />Extracting...</> : <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>Extract Charts</>}
                   </button>
                   <button onClick={handleExpandAll} disabled={expanding} className="flex items-center gap-1.5 bg-amber-50 text-amber-700 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-amber-100 disabled:opacity-50 transition-all border border-amber-200">
@@ -1230,21 +1225,21 @@ export default function ApplyPage() {
 
                 {/* Critique Results */}
                 {critique && (
-                  <div className="bg-violet-50/50 border border-violet-200/60 rounded-xl p-4">
+                  <div className="bg-[var(--primary-light)]/50 border border-violet-200/60 rounded-xl p-4">
                     <div className="flex items-center justify-between mb-3">
-                      <h4 className="text-sm font-semibold text-violet-800">AI Critique</h4>
-                      <span className={`text-lg font-bold ${critique.overall_score >= 80 ? "text-emerald-600" : critique.overall_score >= 60 ? "text-amber-600" : "text-red-600"}`}>{critique.overall_score}/100</span>
+                      <h4 className="text-sm font-semibold text-[var(--foreground)]">AI Critique</h4>
+                      <span className={`text-lg font-bold ${critique.overall_score >= 80 ? "text-[var(--primary)]" : critique.overall_score >= 60 ? "text-amber-600" : "text-red-600"}`}>{critique.overall_score}/100</span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
                       {Object.entries(critique.section_scores ?? {}).slice(0, 8).map(([key, s]) => (
-                        <div key={key} className="bg-white rounded-lg p-2 text-center">
+                        <div key={key} className="bg-[#EFECE3] rounded-lg p-2 text-center">
                           <p className="text-[10px] text-[var(--muted)] truncate">{key.replace(/_/g, " ")}</p>
-                          <p className={`text-sm font-bold ${s.score >= 80 ? "text-emerald-600" : s.score >= 60 ? "text-amber-600" : "text-red-600"}`}>{s.score}</p>
+                          <p className={`text-sm font-bold ${s.score >= 80 ? "text-[var(--primary)]" : s.score >= 60 ? "text-amber-600" : "text-red-600"}`}>{s.score}</p>
                         </div>
                       ))}
                     </div>
                     {(critique.weaknesses?.length ?? 0) > 0 && (
-                      <div className="text-xs text-violet-700 space-y-1">
+                      <div className="text-xs text-[var(--primary)] space-y-1">
                         <p className="font-semibold">Areas to improve:</p>
                         <ul className="list-disc pl-4 space-y-0.5">{critique.weaknesses.slice(0, 4).map((w, i) => <li key={i}>{w}</li>)}</ul>
                       </div>
@@ -1254,16 +1249,16 @@ export default function ApplyPage() {
 
                 {/* Chart Data Preview */}
                 {chartData && (
-                  <div className="bg-blue-50/50 border border-blue-200/60 rounded-xl p-4">
-                    <h4 className="text-sm font-semibold text-blue-800 mb-2">Chart Data Extracted</h4>
-                    <div className="flex flex-wrap gap-3 text-xs text-blue-700">
-                      {(chartData.cost_breakdown?.length ?? 0) > 0 && <span className="bg-blue-100 px-2.5 py-1 rounded-lg">{chartData.cost_breakdown.length} cost items</span>}
-                      {(chartData.timeline_phases?.length ?? 0) > 0 && <span className="bg-blue-100 px-2.5 py-1 rounded-lg">{chartData.timeline_phases.length} timeline phases</span>}
-                      {(chartData.team_structure?.length ?? 0) > 0 && <span className="bg-blue-100 px-2.5 py-1 rounded-lg">{chartData.team_structure.length} team members</span>}
-                      {(chartData.risk_matrix?.length ?? 0) > 0 && <span className="bg-blue-100 px-2.5 py-1 rounded-lg">{chartData.risk_matrix.length} risks</span>}
-                      {(chartData.deliverables_progress?.length ?? 0) > 0 && <span className="bg-blue-100 px-2.5 py-1 rounded-lg">{chartData.deliverables_progress.length} deliverables</span>}
+                  <div className="bg-[var(--primary-light)]/50 border border-blue-200/60 rounded-xl p-4">
+                    <h4 className="text-sm font-semibold text-[var(--foreground)] mb-2">Chart Data Extracted</h4>
+                    <div className="flex flex-wrap gap-3 text-xs text-[var(--primary)]">
+                      {(chartData.cost_breakdown?.length ?? 0) > 0 && <span className="bg-[var(--primary-light)] px-2.5 py-1 rounded-lg">{chartData.cost_breakdown.length} cost items</span>}
+                      {(chartData.timeline_phases?.length ?? 0) > 0 && <span className="bg-[var(--primary-light)] px-2.5 py-1 rounded-lg">{chartData.timeline_phases.length} timeline phases</span>}
+                      {(chartData.team_structure?.length ?? 0) > 0 && <span className="bg-[var(--primary-light)] px-2.5 py-1 rounded-lg">{chartData.team_structure.length} team members</span>}
+                      {(chartData.risk_matrix?.length ?? 0) > 0 && <span className="bg-[var(--primary-light)] px-2.5 py-1 rounded-lg">{chartData.risk_matrix.length} risks</span>}
+                      {(chartData.deliverables_progress?.length ?? 0) > 0 && <span className="bg-[var(--primary-light)] px-2.5 py-1 rounded-lg">{chartData.deliverables_progress.length} deliverables</span>}
                     </div>
-                    <p className="text-[10px] text-blue-500 mt-2">Charts will be included in the generated PDF.</p>
+                    <p className="text-[10px] text-[var(--primary)] mt-2">Charts will be included in the generated PDF.</p>
                   </div>
                 )}
             </div>
@@ -1295,9 +1290,9 @@ export default function ApplyPage() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                 Download PDF
               </button>
-              <button onClick={handleSubmit} disabled={submitting} className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3.5 rounded-full text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-md">
+              <button onClick={handleSubmit} disabled={submitting} className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] text-[#EFECE3] px-6 py-3.5 rounded-full text-sm font-bold hover:bg-[var(--primary-hover)] disabled:opacity-50 transition-all shadow-md">
                 {submitting ? (
-                  <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Submitting...</>
+                  <><div className="w-4 h-4 border-2 border-[#EFECE3]/30 border-t-[#EFECE3] rounded-full animate-spin" />Submitting...</>
                 ) : (
                   <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>Submit Proposal</>
                 )}

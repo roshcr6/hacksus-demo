@@ -212,11 +212,6 @@ export default function PostContractPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Post a Contract / RFP</h1>
-        <p className="text-sm text-[var(--muted)] mt-1">Create contracts, manage RFPs, and review vendor proposals.</p>
-      </div>
-
       {/* Main 3 Tabs */}
       <div className="flex border-b border-[var(--divider)] mb-6">
         <button onClick={() => setMainTab("generate")} className={`tab-btn ${mainTab === "generate" ? "active" : ""}`}>
@@ -269,7 +264,7 @@ export default function PostContractPage() {
                     </Link>
                     <div className="flex items-center gap-2 ml-3 shrink-0">
                       <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                        c.status === "open" ? "badge-open" : c.status === "draft" ? "bg-amber-100 text-amber-700" : "badge-closed"
+                        c.status === "open" ? "badge-open" : c.status === "draft" ? "bg-[var(--warning-light)] text-[var(--warning)]" : "badge-closed"
                       }`}>
                         {c.status}
                       </span>
@@ -278,7 +273,7 @@ export default function PostContractPage() {
                           onClick={async () => {
                             await updateDoc(doc(db, "contracts", c.contract_id), { status: "open" });
                           }}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition-colors"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--success-light)] text-[var(--success)] hover:opacity-80 transition-colors"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>
                           Approve
@@ -298,7 +293,7 @@ export default function PostContractPage() {
                           setDeletingId(null);
                         }}
                         disabled={deletingId === c.contract_id}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-red-100 text-red-600 hover:bg-red-200 transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--danger-light)] text-[var(--danger)] hover:opacity-80 transition-colors disabled:opacity-50"
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         {deletingId === c.contract_id ? "Deleting..." : "Delete"}
@@ -350,51 +345,51 @@ export default function PostContractPage() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm text-[var(--muted)]">{allProposals.length} proposal{allProposals.length !== 1 ? "s" : ""} received</p>
-                      {analysisProgress && <p className="text-xs text-violet-600 mt-1">{analysisProgress}</p>}
+                      {analysisProgress && <p className="text-xs text-[var(--primary)] mt-1">{analysisProgress}</p>}
                     </div>
-                    <button onClick={runAIAnalysis} disabled={analyzing} className="inline-flex items-center gap-2 bg-violet-600 text-white px-5 py-2 rounded-full text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-all shadow-sm">
-                      {analyzing ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Analyzing...</> : <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Run AI Analysis</>}
+                    <button onClick={runAIAnalysis} disabled={analyzing} className="inline-flex items-center gap-2 bg-[var(--primary)] text-[#EFECE3] px-5 py-2 rounded-full text-sm font-medium hover:bg-[var(--primary-hover)] disabled:opacity-50 transition-all shadow-sm">
+                      {analyzing ? <><div className="w-3.5 h-3.5 border-2 border-[#EFECE3]/30 border-t-[#EFECE3] rounded-full animate-spin" />Analyzing...</> : <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Run AI Analysis</>}
                     </button>
                   </div>
 
                   {/* Judge Recommendation */}
                   {judgeResult?.final_recommendation_view && (
-                    <div className="bg-emerald-50 border border-emerald-200/60 rounded-xl p-5 space-y-3">
+                    <div className="bg-[var(--success-light)] border border-[var(--success)]/30 rounded-xl p-5 space-y-3">
                       <div className="flex items-center gap-2 mb-1">
-                        <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <p className="text-sm font-bold text-emerald-800">AI Judge Recommendation</p>
+                        <svg className="w-5 h-5 text-[var(--success)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <p className="text-sm font-bold text-[var(--success)]">AI Judge Recommendation</p>
                       </div>
-                      <p className="text-lg font-semibold text-emerald-700">{judgeResult.final_recommendation_view.recommended_vendor}</p>
-                      <p className="text-sm font-medium text-emerald-800">{judgeResult.final_recommendation_view.headline}</p>
-                      <p className="text-sm text-emerald-700">{judgeResult.final_recommendation_view.summary}</p>
+                      <p className="text-lg font-semibold text-[var(--success)]">{judgeResult.final_recommendation_view.recommended_vendor}</p>
+                      <p className="text-sm font-medium text-[var(--success)]">{judgeResult.final_recommendation_view.headline}</p>
+                      <p className="text-sm text-[var(--success)]">{judgeResult.final_recommendation_view.summary}</p>
                       {judgeResult.final_recommendation_view.why_this_vendor_won?.length > 0 && (
                         <div>
-                          <p className="text-xs font-semibold text-emerald-800 mb-1">Why this vendor won:</p>
-                          <ul className="text-xs text-emerald-700 list-disc list-inside space-y-0.5">
+                          <p className="text-xs font-semibold text-[var(--success)] mb-1">Why this vendor won:</p>
+                          <ul className="text-xs text-[var(--success)] list-disc list-inside space-y-0.5">
                             {judgeResult.final_recommendation_view.why_this_vendor_won.map((r: string, i: number) => <li key={i}>{r}</li>)}
                           </ul>
                         </div>
                       )}
                       {judgeResult.final_recommendation_view.key_tradeoffs?.length > 0 && (
                         <div>
-                          <p className="text-xs font-semibold text-amber-700 mb-1">Key tradeoffs:</p>
-                          <ul className="text-xs text-amber-600 list-disc list-inside space-y-0.5">
+                          <p className="text-xs font-semibold text-[var(--warning)] mb-1">Key tradeoffs:</p>
+                          <ul className="text-xs text-[var(--warning)] list-disc list-inside space-y-0.5">
                             {judgeResult.final_recommendation_view.key_tradeoffs.map((t: string, i: number) => <li key={i}>{t}</li>)}
                           </ul>
                         </div>
                       )}
                       {judgeResult.final_recommendation_view.other_vendors_snapshot?.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-emerald-200/60">
-                          <p className="text-xs font-semibold text-slate-600 mb-2">Other Vendors</p>
+                        <div className="mt-2 pt-2 border-t border-[var(--success)]/30">
+                          <p className="text-xs font-semibold text-[var(--muted)] mb-2">Other Vendors</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {judgeResult.final_recommendation_view.other_vendors_snapshot.map((v: any, i: number) => (
-                              <div key={i} className="bg-white/60 rounded-lg p-2.5 border border-slate-200/40">
+                              <div key={i} className="bg-[var(--surface)] rounded-lg p-2.5 border border-[var(--divider)]">
                                 <div className="flex justify-between items-center mb-0.5">
-                                  <p className="text-xs font-medium text-slate-700">{v.vendor_name}</p>
-                                  <span className={`text-xs font-bold ${v.score >= 70 ? "text-emerald-600" : v.score >= 50 ? "text-amber-600" : "text-red-600"}`}>{v.score}</span>
+                                  <p className="text-xs font-medium text-[var(--foreground)]">{v.vendor_name}</p>
+                                  <span className={`text-xs font-bold ${v.score >= 70 ? "text-[var(--success)]" : v.score >= 50 ? "text-[var(--warning)]" : "text-[var(--danger)]"}`}>{v.score}</span>
                                 </div>
-                                <p className="text-xs text-slate-500">{v.label}</p>
-                                <p className="text-xs text-slate-500 mt-0.5">{v.note}</p>
+                                <p className="text-xs text-[var(--muted)]">{v.label}</p>
+                                <p className="text-xs text-[var(--muted)] mt-0.5">{v.note}</p>
                               </div>
                             ))}
                           </div>
@@ -406,14 +401,14 @@ export default function PostContractPage() {
                   {/* Comparative Ranking */}
                   {judgeResult?.comparative_analysis && (
                     <details className="group">
-                      <summary className="text-sm text-violet-600 hover:text-violet-700 cursor-pointer font-medium flex items-center gap-1.5">
+                      <summary className="text-sm text-[var(--primary)] hover:text-[var(--primary-hover)] cursor-pointer font-medium flex items-center gap-1.5">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
                         View Comparative Ranking
                       </summary>
                       <div className="mt-3 space-y-2">
                         <p className="text-sm text-[var(--muted)]">{judgeResult.comparative_analysis.selection_summary}</p>
                         {judgeResult.comparative_analysis.ranking?.map((r: any, i: number) => (
-                          <div key={i} className={`border rounded-lg p-3 ${i === 0 ? "border-emerald-300 bg-emerald-50/50" : "border-[var(--divider)]"}`}>
+                          <div key={i} className={`border rounded-lg p-3 ${i === 0 ? "border-[var(--success)] bg-[var(--success-light)]" : "border-[var(--divider)]"}`}>
                             <div className="flex justify-between items-center mb-1">
                               <div className="flex items-center gap-2">
                                 <span className="text-xs font-bold text-[var(--muted)]">#{i + 1}</span>
@@ -421,13 +416,13 @@ export default function PostContractPage() {
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                                  r.comparative_recommendation === "Best Fit" ? "bg-emerald-100 text-emerald-700" :
-                                  r.comparative_recommendation === "Strong Candidate" ? "bg-blue-100 text-blue-700" :
-                                  r.comparative_recommendation === "Qualified but Weaker Fit" ? "bg-amber-100 text-amber-700" :
-                                  r.comparative_recommendation === "High Risk" ? "bg-red-100 text-red-700" :
-                                  "bg-slate-100 text-slate-600"
+                                  r.comparative_recommendation === "Best Fit" ? "bg-[var(--success-light)] text-[var(--success)]" :
+                                  r.comparative_recommendation === "Strong Candidate" ? "bg-[var(--primary-light)] text-[var(--primary)]" :
+                                  r.comparative_recommendation === "Qualified but Weaker Fit" ? "bg-[var(--warning-light)] text-[var(--warning)]" :
+                                  r.comparative_recommendation === "High Risk" ? "bg-[var(--danger-light)] text-[var(--danger)]" :
+                                  "bg-[var(--surface)] text-[var(--muted)]"
                                 }`}>{r.comparative_recommendation}</span>
-                                <span className={`text-sm font-bold ${r.final_score >= 70 ? "text-emerald-600" : r.final_score >= 50 ? "text-amber-600" : "text-red-600"}`}>{r.final_score}</span>
+                                <span className={`text-sm font-bold ${r.final_score >= 70 ? "text-[var(--success)]" : r.final_score >= 50 ? "text-[var(--warning)]" : "text-[var(--danger)]"}`}>{r.final_score}</span>
                               </div>
                             </div>
                             <p className="text-xs text-[var(--muted)]">{r.why}</p>
@@ -439,10 +434,10 @@ export default function PostContractPage() {
 
                   {/* Fallback: no Judge yet */}
                   {!judgeResult && sortedProposals.length > 0 && analyses[sortedProposals[0].proposal_id] && (
-                    <div className="bg-emerald-50 border border-emerald-200/60 rounded-xl p-5">
-                      <p className="text-sm font-semibold text-emerald-800 mb-1">Top Scored Vendor</p>
-                      <p className="text-emerald-700 font-medium">{sortedProposals[0].vendor_name}</p>
-                      <p className="text-sm text-emerald-600">
+                    <div className="bg-[var(--success-light)] border border-[var(--success)]/30 rounded-xl p-5">
+                      <p className="text-sm font-semibold text-[var(--success)] mb-1">Top Scored Vendor</p>
+                      <p className="text-[var(--success)] font-medium">{sortedProposals[0].vendor_name}</p>
+                      <p className="text-sm text-[var(--success)]">
                         Score: {analyses[sortedProposals[0].proposal_id]?.overall_score}/100 · {analyses[sortedProposals[0].proposal_id]?.independent_recommendation}
                       </p>
                     </div>
@@ -458,22 +453,22 @@ export default function PostContractPage() {
                     const hasDecision = allProposals.some((pr: any) => pr.status === "accepted" || pr.status === "rejected");
                     return (
                       <div key={p.proposal_id} className={`border rounded-xl p-5 ${
-                        isAccepted ? "border-emerald-300 bg-emerald-50/30 ring-2 ring-emerald-200" :
-                        isRejected ? "border-red-200 bg-red-50/20 opacity-70" :
-                        idx === 0 && score ? "border-[var(--divider)] ring-2 ring-emerald-200" :
+                        isAccepted ? "border-[var(--success)] bg-[var(--success-light)] ring-2 ring-[var(--success)]/30" :
+                        isRejected ? "border-[var(--danger)]/40 bg-[var(--danger-light)] opacity-70" :
+                        idx === 0 && score ? "border-[var(--divider)] ring-2 ring-[var(--success)]/30" :
                         "border-[var(--divider)]"
                       }`}>
                         {/* Status banner */}
                         {isAccepted && (
-                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-emerald-200">
-                            <svg className="w-5 h-5 text-emerald-600" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
-                            <span className="text-sm font-semibold text-emerald-700">Accepted</span>
+                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-[var(--success)]/30">
+                            <svg className="w-5 h-5 text-[var(--success)]" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+                            <span className="text-sm font-semibold text-[var(--success)]">Accepted</span>
                           </div>
                         )}
                         {isRejected && (
-                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-red-200">
-                            <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd"/></svg>
-                            <span className="text-sm font-semibold text-red-600">Rejected</span>
+                          <div className="flex items-center gap-2 mb-3 pb-3 border-b border-[var(--danger)]/30">
+                            <svg className="w-5 h-5 text-[var(--danger)]" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd"/></svg>
+                            <span className="text-sm font-semibold text-[var(--danger)]">Rejected</span>
                           </div>
                         )}
                         <div className="flex justify-between items-start mb-2">
@@ -484,16 +479,16 @@ export default function PostContractPage() {
                           <div className="flex items-center gap-2">
                             {analysis?.independent_recommendation && (
                               <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                                analysis.independent_recommendation === "Strongly Recommended" ? "bg-emerald-100 text-emerald-700" :
-                                analysis.independent_recommendation === "Recommended" ? "bg-blue-100 text-blue-700" :
-                                analysis.independent_recommendation === "Consider" ? "bg-amber-100 text-amber-700" :
-                                analysis.independent_recommendation === "Risky" ? "bg-red-100 text-red-600" :
-                                "bg-slate-100 text-slate-500"
+                                analysis.independent_recommendation === "Strongly Recommended" ? "bg-[var(--success-light)] text-[var(--success)]" :
+                                analysis.independent_recommendation === "Recommended" ? "bg-[var(--primary-light)] text-[var(--primary)]" :
+                                analysis.independent_recommendation === "Consider" ? "bg-[var(--warning-light)] text-[var(--warning)]" :
+                                analysis.independent_recommendation === "Risky" ? "bg-[var(--danger-light)] text-[var(--danger)]" :
+                                "bg-[var(--surface)] text-[var(--muted)]"
                               }`}>{analysis.independent_recommendation}</span>
                             )}
                             <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${risk === "Low" ? "badge-open" : risk === "High" ? "badge-closed" : "bg-[var(--surface)] text-[var(--muted)]"}`}>{risk}</span>
                             {score != null && (
-                              <span className={`text-sm font-bold ${score >= 70 ? "text-emerald-600" : score >= 50 ? "text-amber-600" : "text-red-600"}`}>{score}/100</span>
+                              <span className={`text-sm font-bold ${score >= 70 ? "text-[var(--success)]" : score >= 50 ? "text-[var(--warning)]" : "text-[var(--danger)]"}`}>{score}/100</span>
                             )}
                           </div>
                         </div>
@@ -550,14 +545,14 @@ export default function PostContractPage() {
                           <div className="mt-3 pt-3 border-t border-[var(--divider)]">
                             <p className="text-sm text-[var(--muted)] mb-2">{analysis.analysis_summary}</p>
                             <div className="grid grid-cols-5 gap-2 text-xs">
-                              <div className="bg-blue-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Technical</p><p className="font-bold text-blue-600">{analysis.criterion_scores?.technical_fit?.score ?? "–"}%</p></div>
-                              <div className="bg-green-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Cost</p><p className="font-bold text-green-600">{analysis.criterion_scores?.cost_efficiency?.score ?? "–"}%</p></div>
-                              <div className="bg-purple-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Experience</p><p className="font-bold text-purple-600">{analysis.criterion_scores?.relevant_experience?.score ?? "–"}%</p></div>
-                              <div className="bg-yellow-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Timeline</p><p className="font-bold text-yellow-600">{analysis.criterion_scores?.timeline_fit?.score ?? "–"}%</p></div>
-                              <div className="bg-red-50 rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Compliance</p><p className="font-bold text-red-600">{analysis.criterion_scores?.compliance_completeness?.score ?? "–"}%</p></div>
+                              <div className="bg-[var(--primary-light)] rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Technical</p><p className="font-bold text-[var(--primary)]">{analysis.criterion_scores?.technical_fit?.score ?? "–"}%</p></div>
+                              <div className="bg-[var(--success-light)] rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Cost</p><p className="font-bold text-[var(--success)]">{analysis.criterion_scores?.cost_efficiency?.score ?? "–"}%</p></div>
+                              <div className="bg-[var(--surface)] rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Experience</p><p className="font-bold text-[var(--primary)]">{analysis.criterion_scores?.relevant_experience?.score ?? "–"}%</p></div>
+                              <div className="bg-[var(--warning-light)] rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Timeline</p><p className="font-bold text-[var(--warning)]">{analysis.criterion_scores?.timeline_fit?.score ?? "–"}%</p></div>
+                              <div className="bg-[var(--danger-light)] rounded-lg p-2 text-center"><p className="text-[var(--muted)]">Compliance</p><p className="font-bold text-[var(--danger)]">{analysis.criterion_scores?.compliance_completeness?.score ?? "–"}%</p></div>
                             </div>
                             <details className="mt-2 group">
-                              <summary className="text-xs text-violet-600 cursor-pointer font-medium">View detailed reasons</summary>
+                              <summary className="text-xs text-[var(--primary)] cursor-pointer font-medium">View detailed reasons</summary>
                               <div className="mt-2 space-y-1.5 text-xs text-[var(--muted)]">
                                 {analysis.criterion_scores && Object.entries(analysis.criterion_scores).map(([key, val]: [string, any]) => (
                                   <div key={key} className="bg-[var(--surface)] rounded-lg p-2">
@@ -571,22 +566,22 @@ export default function PostContractPage() {
                               <div className="grid grid-cols-2 gap-2 mt-2">
                                 {analysis.strengths?.length > 0 && (
                                   <div>
-                                    <p className="text-xs font-medium text-emerald-700 mb-1">Strengths</p>
-                                    <ul className="text-xs text-emerald-600 list-disc list-inside space-y-0.5">{analysis.strengths.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
+                                    <p className="text-xs font-medium text-[var(--success)] mb-1">Strengths</p>
+                                    <ul className="text-xs text-[var(--success)] list-disc list-inside space-y-0.5">{analysis.strengths.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
                                   </div>
                                 )}
                                 {analysis.weaknesses?.length > 0 && (
                                   <div>
-                                    <p className="text-xs font-medium text-amber-700 mb-1">Weaknesses</p>
-                                    <ul className="text-xs text-amber-600 list-disc list-inside space-y-0.5">{analysis.weaknesses.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul>
+                                    <p className="text-xs font-medium text-[var(--warning)] mb-1">Weaknesses</p>
+                                    <ul className="text-xs text-[var(--warning)] list-disc list-inside space-y-0.5">{analysis.weaknesses.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul>
                                   </div>
                                 )}
                               </div>
                             )}
                             {analysis.risk_flags?.length > 0 && (
                               <div className="mt-2">
-                                <p className="text-xs font-medium text-red-600">Risk Flags:</p>
-                                <ul className="text-xs text-red-500 list-disc list-inside">{analysis.risk_flags.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
+                                <p className="text-xs font-medium text-[var(--danger)]">Risk Flags:</p>
+                                <ul className="text-xs text-[var(--danger)] list-disc list-inside">{analysis.risk_flags.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
                               </div>
                             )}
                           </div>
@@ -598,10 +593,10 @@ export default function PostContractPage() {
                             <button
                               onClick={() => acceptProposal(p.proposal_id)}
                               disabled={!!acceptingId}
-                              className="inline-flex items-center gap-2 bg-emerald-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-sm"
+                              className="inline-flex items-center gap-2 bg-[var(--success)] text-[#EFECE3] px-5 py-2 rounded-lg text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-all shadow-sm"
                             >
                               {acceptingId === p.proposal_id ? (
-                                <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Accepting...</>
+                                <><div className="w-3.5 h-3.5 border-2 border-[#EFECE3]/30 border-t-[#EFECE3] rounded-full animate-spin" />Accepting...</>
                               ) : (
                                 <><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/></svg>Accept Proposal</>
                               )}

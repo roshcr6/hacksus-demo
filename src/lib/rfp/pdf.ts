@@ -44,10 +44,10 @@ export type PdfTemplate = "software" | "manufacturing" | "consulting" | "governm
 
 /* ─── Template color schemes ─── */
 const TEMPLATE_COLORS: Record<PdfTemplate, { primary: string; secondary: string; headerBg: string; headerText: string }> = {
-  software: { primary: "#2563eb", secondary: "#3b82f6", headerBg: "#1e40af", headerText: "#ffffff" },
-  manufacturing: { primary: "#d97706", secondary: "#f59e0b", headerBg: "#92400e", headerText: "#ffffff" },
-  consulting: { primary: "#0369a1", secondary: "#0284c7", headerBg: "#0c4a6e", headerText: "#ffffff" },
-  government: { primary: "#374151", secondary: "#4b5563", headerBg: "#111827", headerText: "#ffffff" },
+  software: { primary: "#2563eb", secondary: "#3b82f6", headerBg: "#1e40af", headerText: "#EFECE3fff" },
+  manufacturing: { primary: "#d97706", secondary: "#f59e0b", headerBg: "#92400e", headerText: "#EFECE3fff" },
+  consulting: { primary: "#0369a1", secondary: "#0284c7", headerBg: "#0c4a6e", headerText: "#EFECE3fff" },
+  government: { primary: "#374151", secondary: "#4b5563", headerBg: "#111827", headerText: "#EFECE3fff" },
 };
 
 /* ─── Inline markdown → HTML ─── */
@@ -191,7 +191,7 @@ function buildFullHtml(
     .cover-page h1 { font-size: 32pt; font-weight: 700; margin-bottom: 12px; line-height: 1.2; }
     .cover-page .org-name { font-size: 16pt; opacity: 0.9; margin-bottom: 20px; }
     .cover-page .date { font-size: 13pt; opacity: 0.8; margin-bottom: 12px; }
-    .cover-page .badge { padding: 6px 24px; border: 2px solid rgba(255,255,255,0.5); border-radius: 20px; font-size: 11pt; text-transform: uppercase; letter-spacing: 1px; }
+    .cover-page .badge { padding: 6px 24px; border: 2px solid rgba(239,236,227,0.5); border-radius: 20px; font-size: 11pt; text-transform: uppercase; letter-spacing: 1px; }
     .cover-page .rfp-label { font-size: 14pt; margin-top: 40px; opacity: 0.7; text-transform: uppercase; letter-spacing: 3px; }
 
     .toc-page { page-break-after: always; padding: 60px 50px; }
@@ -232,8 +232,10 @@ function buildFullHtml(
       <div class="badge">${escapeHtml(meta.category)}</div>
     </div>`;
 
-  // Table of contents
-  const tocItems = RFP_SECTIONS.map((key, idx) => {
+  // Table of contents — only include sections that have content
+  const populatedSections = RFP_SECTIONS.filter((key) => sections[key] && sections[key].trim().length > 0);
+
+  const tocItems = populatedSections.map((key, idx) => {
     const label = SECTION_LABELS[key];
     return `<div class="toc-item"><span class="toc-num">${idx + 1}.</span><span class="toc-label">${escapeHtml(label)}</span></div>`;
   }).join("\n");
@@ -244,10 +246,10 @@ function buildFullHtml(
       ${tocItems}
     </div>`;
 
-  // Sections
-  const sectionPages = RFP_SECTIONS.map((key, idx) => {
+  // Sections — only render sections that have content
+  const sectionPages = populatedSections.map((key, idx) => {
     const label = SECTION_LABELS[key];
-    const content = sections[key] || "";
+    const content = sections[key];
     return `
       <div class="section">
         <h2>${idx + 1}. ${escapeHtml(label)}</h2>

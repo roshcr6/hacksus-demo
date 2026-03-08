@@ -115,9 +115,9 @@ export default function NewContractPage() {
           <button
             onClick={handleGenerateRFP}
             disabled={generating || !form.mission_objective}
-            className="bg-violet-600 text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-violet-700 disabled:opacity-50 transition-all duration-200 shadow-sm"
+            className="bg-[#000000] text-[#EFECE3] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-[#D4D1C8] disabled:opacity-50 transition-all duration-200 shadow-sm"
           >
-            {generating ? "Generating RFP..." : "🤖 Generate RFP with AI"}
+            {generating ? "Generating RFP..." : "Generate RFP with AI"}
           </button>
         </div>
 
